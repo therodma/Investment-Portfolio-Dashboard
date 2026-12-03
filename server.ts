@@ -2,15 +2,17 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
-import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import { db } from './server/db.js';
+import { getGeminiClient } from './server/modules/aiService.js';
+import { createQuantRouter } from './server/modules/quantRoutes.js';
+import { OPENAPI_SPEC, renderSwaggerHtml } from './server/openapi.js';
 import { Portfolio } from './src/types.js';
 
 const app = express();
 const PORT = 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 // Health check endpoints for container and reverse proxy probes
 app.get('/api/health', (req: Request, res: Response) => {
@@ -21,17 +23,14 @@ app.get('/health', (req: Request, res: Response) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// Lazy initialize Google Gemini AI SDK server-side
-let aiClient: GoogleGenAI | null = null;
-function getGeminiClient(): GoogleGenAI | null {
-  if (!process.env.GEMINI_API_KEY) return null;
-  if (!aiClient) {
-    aiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-    });
-  }
-  return aiClient;
-}
+// OpenAPI & Swagger Documentation
+app.get('/api/openapi.json', (req: Request, res: Response) => {
+  res.json(OPENAPI_SPEC);
+});
+
+app.get('/api/docs', (req: Request, res: Response) => {
+  res.type('text/html').send(renderSwaggerHtml());
+});
 
 // Token validation helper
 function getUserIdFromReq(req: Request): string | null {
@@ -52,22 +51,29 @@ function getUserIdFromReq(req: Request): string | null {
 // REST API ENDPOINTS
 // -------------------------------------------------------------
 
+// Track consecutive failed login attempts per canonical email or identifier
+const failedLoginAttempts = new Map<string, number>();
+
 // 1. Authentication APIs
 app.post('/api/auth/signup', (req: Request, res: Response) => {
   const { name, email, username, password, cashBalance, currency, riskTolerance, investmentGoal, bio, targetHorizon } = req.body;
-  if (!name || !email || !password) {
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !name.trim() || !email.trim() || !password) {
     res.status(400).json({ error: 'Name, email, and password are required.' });
     return;
   }
+  if (password.length < 6) {
+    res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    return;
+  }
 
-  const existing = db.findUserByIdentifier(email) || (username ? db.findUserByIdentifier(username) : null);
+  const existing = db.findUserByIdentifier(email) || (typeof username === 'string' && username.trim() ? db.findUserByIdentifier(username) : null);
   if (existing) {
     res.status(400).json({ error: 'An account with this email or username already exists.' });
     return;
   }
 
-  const user = db.createUser(name, email, password, {
-    username,
+  const user = db.createUser(name.trim(), email.trim(), password, {
+    username: typeof username === 'string' && username.trim() ? username.trim() : undefined,
     cashBalance: typeof cashBalance === 'number' ? cashBalance : 10000,
     currency: currency || 'USD',
     riskTolerance: riskTolerance || 'Moderate',
@@ -82,47 +88,54 @@ app.post('/api/auth/signup', (req: Request, res: Response) => {
 
 app.post('/api/auth/login', (req: Request, res: Response) => {
   const { email, username, identifier: rawId, password } = req.body;
-  const identifier = (rawId || email || username || '').trim();
+  const rawIdentifier = rawId ?? email ?? username ?? '';
+  const identifier = typeof rawIdentifier === 'string' ? rawIdentifier.trim() : '';
 
-  if (!identifier || !password) {
+  if (!identifier || typeof password !== 'string' || !password) {
     res.status(400).json({ error: 'Username/Email and password are required.' });
     return;
   }
 
-  let user = db.findUserByIdentifier(identifier);
+  const user = db.findUserByIdentifier(identifier);
 
   if (!user) {
-    // If the account was lost during container reset or was created earlier,
-    // automatically restore/create it with the provided credentials!
-    const isEmail = identifier.includes('@');
-    const userEmail = isEmail
-      ? identifier.toLowerCase()
-      : (identifier.toLowerCase() === 'therodma' ? 'roderickma2015@gmail.com' : `${identifier.toLowerCase()}@portfolio.local`);
-    const name = identifier.toLowerCase().includes('roderick') || identifier.toLowerCase().includes('therodma')
-      ? 'Roderick Ma'
-      : (isEmail ? identifier.split('@')[0] : identifier);
-
-    user = db.createUser(name, userEmail, password, {
-      username: !isEmail ? identifier : undefined
+    const attemptKey = identifier.toLowerCase();
+    const attempts = (failedLoginAttempts.get(attemptKey) || 0) + 1;
+    failedLoginAttempts.set(attemptKey, attempts);
+    res.status(401).json({
+      error:
+        attempts >= 2
+          ? 'Unable to log in after 2 attempts. Verify your username/email or choose Reset Password.'
+          : 'Invalid username/email or password. Please check your details and try again.',
+      failedAttempts: attempts,
+      canResetPassword: attempts >= 2
     });
-    console.log(`Auto-restored user account for: ${identifier} -> ${userEmail}`);
-  } else {
-    // User exists. Check password.
-    const isOwner = user.email.toLowerCase() === 'roderickma2015@gmail.com' || user.id === 'usr_owner';
-    const isPasswordValid = db.verifyPassword(user.email, password);
+    return;
+  }
 
+  const attemptKey = user.email.toLowerCase();
+  if (!db.hasPassword(user.email)) {
+    // Seeded account without an initial password yet claims the first supplied password
+    db.setUserPassword(user.email, password);
+  } else {
+    const isPasswordValid = db.verifyPassword(user.email, password);
     if (!isPasswordValid) {
-      // If this is the owner account or an account without an initialized password,
-      // adopt the password the user is supplying so they are never locked out!
-      if (isOwner || !db.hasPassword(user.email)) {
-        db.setUserPassword(user.email, password);
-        console.log(`Updated password for owner/recovered account: ${user.email}`);
-      } else {
-        res.status(401).json({ error: 'Invalid password. If you forgot your password, you can reset it or log in as Demo Investor.' });
-        return;
-      }
+      const attempts = (failedLoginAttempts.get(attemptKey) || 0) + 1;
+      failedLoginAttempts.set(attemptKey, attempts);
+      res.status(401).json({
+        error:
+          attempts >= 2
+            ? 'Invalid password. After 2 failed login attempts, you can choose to reset your password.'
+            : 'Invalid password (1 of 2 failed attempts). Please try again.',
+        failedAttempts: attempts,
+        canResetPassword: attempts >= 2
+      });
+      return;
     }
   }
+
+  failedLoginAttempts.delete(attemptKey);
+  failedLoginAttempts.delete(identifier.toLowerCase());
 
   const token = `token_${user.id}`;
   res.json({ user, token });
@@ -130,29 +143,30 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
 
 app.post('/api/auth/reset-password', (req: Request, res: Response) => {
   const { identifier: rawId, email, username, newPassword } = req.body;
-  const identifier = (rawId || email || username || '').trim();
+  const rawIdentifier = rawId ?? email ?? username ?? '';
+  const identifier = typeof rawIdentifier === 'string' ? rawIdentifier.trim() : '';
 
-  if (!identifier || !newPassword) {
+  if (!identifier || typeof newPassword !== 'string' || !newPassword) {
     res.status(400).json({ error: 'Username or Email and new password are required.' });
     return;
   }
 
-  let user = db.findUserByIdentifier(identifier);
-  if (!user) {
-    const isEmail = identifier.includes('@');
-    const userEmail = isEmail
-      ? identifier.toLowerCase()
-      : (identifier.toLowerCase() === 'therodma' ? 'roderickma2015@gmail.com' : `${identifier.toLowerCase()}@portfolio.local`);
-    const name = identifier.toLowerCase().includes('roderick') || identifier.toLowerCase().includes('therodma')
-      ? 'Roderick Ma'
-      : (isEmail ? identifier.split('@')[0] : identifier);
-
-    user = db.createUser(name, userEmail, newPassword, {
-      username: !isEmail ? identifier : undefined
-    });
-  } else {
-    db.setUserPassword(user.email, newPassword);
+  if (newPassword.length < 6) {
+    res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+    return;
   }
+
+  const user = db.findUserByIdentifier(identifier);
+  if (!user) {
+    res.status(404).json({
+      error: 'No account found with that username or email. Check your spelling or sign up for a new account.'
+    });
+    return;
+  }
+
+  db.setUserPassword(user.email, newPassword);
+  failedLoginAttempts.delete(user.email.toLowerCase());
+  failedLoginAttempts.delete(identifier.toLowerCase());
 
   const token = `token_${user.id}`;
   res.json({ user, token, message: 'Password updated successfully!' });
@@ -226,16 +240,40 @@ app.get('/api/portfolios', async (req: Request, res: Response) => {
 });
 
 app.get('/api/portfolios/:id', async (req: Request, res: Response) => {
+  const userId = getUserIdFromReq(req);
+  if (!userId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
   const forceFresh = req.query.fresh === 'true';
   const portfolio = await db.getPortfolioById(req.params.id, forceFresh);
   if (!portfolio) {
     res.status(404).json({ error: 'Portfolio not found' });
     return;
   }
+  if (portfolio.userId !== userId) {
+    res.status(403).json({ error: 'Access denied' });
+    return;
+  }
   res.json(portfolio);
 });
 
 app.post('/api/portfolios/:id/holdings', async (req: Request, res: Response) => {
+  const userId = getUserIdFromReq(req);
+  if (!userId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const existingPort = await db.getPortfolioById(req.params.id);
+  if (!existingPort) {
+    res.status(404).json({ error: 'Portfolio not found.' });
+    return;
+  }
+  if (existingPort.userId !== userId) {
+    res.status(403).json({ error: 'Access denied' });
+    return;
+  }
+
   const { ticker, shares, purchasePrice } = req.body;
   if (!ticker || !shares || !purchasePrice || shares <= 0 || purchasePrice <= 0) {
     res.status(400).json({ error: 'Please provide valid ticker, shares, and purchase price.' });
@@ -253,6 +291,21 @@ app.post('/api/portfolios/:id/holdings', async (req: Request, res: Response) => 
 });
 
 app.put('/api/portfolios/:id/holdings/:holdingId', async (req: Request, res: Response) => {
+  const userId = getUserIdFromReq(req);
+  if (!userId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const existingPort = await db.getPortfolioById(req.params.id);
+  if (!existingPort) {
+    res.status(404).json({ error: 'Portfolio not found.' });
+    return;
+  }
+  if (existingPort.userId !== userId) {
+    res.status(403).json({ error: 'Access denied' });
+    return;
+  }
+
   const { shares, purchasePrice } = req.body;
   if (!shares || !purchasePrice || shares <= 0 || purchasePrice <= 0) {
     res.status(400).json({ error: 'Valid shares and purchase price required.' });
@@ -270,6 +323,21 @@ app.put('/api/portfolios/:id/holdings/:holdingId', async (req: Request, res: Res
 });
 
 app.delete('/api/portfolios/:id/holdings/:holdingId', async (req: Request, res: Response) => {
+  const userId = getUserIdFromReq(req);
+  if (!userId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const existingPort = await db.getPortfolioById(req.params.id);
+  if (!existingPort) {
+    res.status(404).json({ error: 'Portfolio not found.' });
+    return;
+  }
+  if (existingPort.userId !== userId) {
+    res.status(403).json({ error: 'Access denied' });
+    return;
+  }
+
   const success = db.deleteHolding(req.params.id, req.params.holdingId);
   if (!success) {
     res.status(404).json({ error: 'Holding or portfolio not found.' });
@@ -370,7 +438,7 @@ Requirements:
 `;
 
       const response = await geminiClient.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-4-hydrogen',
         contents: promptText,
         config: {
           responseMimeType: 'application/json'
@@ -426,14 +494,36 @@ Requirements:
   });
 });
 
+// Mount Quantitative Analytics & Research Router
+app.use('/api', createQuantRouter());
+
 // -------------------------------------------------------------
 // VITE MIDDLEWARE SETUP FOR DEV & PROD
 // -------------------------------------------------------------
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
+      plugins: [
+        {
+          name: 'disable-vite-client-ws',
+          enforce: 'post',
+          transform(code, id) {
+            if (id.endsWith('vite/dist/client/client.mjs')) {
+              return code
+                .replace(
+                  'transport.connect(createHMRHandler(handleMessage));',
+                  '/* HMR WebSocket disabled */'
+                )
+                .replace(
+                  'wsTransport.send(data);',
+                  '/* HMR send disabled */'
+                );
+            }
+          },
+        },
+      ],
     });
     app.use(vite.middlewares);
   } else {

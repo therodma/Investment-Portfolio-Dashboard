@@ -12,13 +12,67 @@ import { AddHoldingModal } from './components/AddHoldingModal';
 import { EditHoldingModal } from './components/EditHoldingModal';
 import { StockSearchModal } from './components/StockSearchModal';
 import { AuthModal } from './components/AuthModal';
-import { RefreshCw, Sparkles, TrendingUp, AlertCircle } from 'lucide-react';
+import { TransactionLedgerPanel } from './components/quant/TransactionLedgerPanel';
+import { PerformancePanel } from './components/quant/PerformancePanel';
+import { RiskAnalyticsPanel } from './components/quant/RiskAnalyticsPanel';
+import { BenchmarkPanel } from './components/quant/BenchmarkPanel';
+import { DiversificationPanel } from './components/quant/DiversificationPanel';
+import { OptimizationPanel } from './components/quant/OptimizationPanel';
+import { BacktestPanel } from './components/quant/BacktestPanel';
+import { MonteCarloPanel } from './components/quant/MonteCarloPanel';
+import { ScenarioPanel } from './components/quant/ScenarioPanel';
+import { EquityResearchPanel } from './components/quant/EquityResearchPanel';
+import { AIIntelligencePanel } from './components/quant/AIIntelligencePanel';
+import {
+  Activity,
+  AlertCircle,
+  BarChart3,
+  BookOpen,
+  Compass,
+  Dice5,
+  Flame,
+  GitCompare,
+  History,
+  LayoutDashboard,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
+
+type WorkspaceSection =
+  | 'overview'
+  | 'performance'
+  | 'risk'
+  | 'benchmark'
+  | 'diversification'
+  | 'optimization'
+  | 'backtesting'
+  | 'monte_carlo'
+  | 'scenario'
+  | 'research'
+  | 'ai_intelligence';
+
+const WORKSPACE_TABS: { id: WorkspaceSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'overview', label: 'Portfolio Overview', icon: LayoutDashboard },
+  { id: 'performance', label: 'Performance Analytics', icon: TrendingUp },
+  { id: 'risk', label: 'Risk Analytics', icon: ShieldAlert },
+  { id: 'benchmark', label: 'Benchmark Comparison', icon: GitCompare },
+  { id: 'diversification', label: 'Diversification', icon: Activity },
+  { id: 'optimization', label: 'Portfolio Optimization', icon: Compass },
+  { id: 'backtesting', label: 'Strategy Backtesting', icon: History },
+  { id: 'monte_carlo', label: 'Monte Carlo', icon: Dice5 },
+  { id: 'scenario', label: 'Scenario Analysis', icon: Flame },
+  { id: 'research', label: 'Equity Research', icon: BookOpen },
+  { id: 'ai_intelligence', label: 'AI Intelligence', icon: Sparkles },
+];
 
 function MainDashboard() {
   const { user } = useAuth();
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('overview');
 
   // Modals state
   const [selectedStockTicker, setSelectedStockTicker] = useState<string | null>(null);
@@ -85,9 +139,15 @@ function MainDashboard() {
   };
 
   const scrollToAISummary = () => {
+    if (activeSection !== 'overview' && activeSection !== 'ai_intelligence') {
+      setActiveSection('ai_intelligence');
+      return;
+    }
     const el = document.getElementById('ai-summary-section');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      setActiveSection('ai_intelligence');
     }
   };
 
@@ -99,6 +159,36 @@ function MainDashboard() {
         onOpenSearch={() => setSearchModalOpen(true)}
         onOpenAI={scrollToAISummary}
       />
+
+      {/* Institutional Quantitative Workspace Section Bar */}
+      {portfolio && (
+        <nav
+          aria-label="Quantitative Workspace Sections"
+          className="border-b border-white/10 bg-[#0d0d10]/95 backdrop-blur-sm sticky top-16 z-30"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {WORKSPACE_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveSection(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-blue-600 text-white font-semibold'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/5'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -112,8 +202,8 @@ function MainDashboard() {
             <AlertCircle className="w-8 h-8 mx-auto text-rose-400" />
             <p className="font-semibold text-sm">{error}</p>
             <button
-              onClick={loadPortfolio}
-              className="px-4 py-2 bg-white/5 border border-white/10 text-slate-200 rounded-xl text-xs hover:bg-white/10 transition-colors"
+              onClick={() => loadPortfolio()}
+              className="px-4 py-2 bg-white/5 border border-white/10 text-slate-200 rounded-xl text-xs hover:bg-white/10 transition-colors cursor-pointer"
             >
               Retry Connection
             </button>
@@ -138,25 +228,55 @@ function MainDashboard() {
                   Real-time market valuation • Updated {new Date(portfolio.updatedAt).toLocaleTimeString()}
                 </p>
               </div>
+              <a
+                href="/api/docs"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-400 hover:text-blue-400 border border-white/10 px-2.5 py-1.5 rounded-lg self-start sm:self-auto"
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>OpenAPI / Swagger Docs</span>
+              </a>
             </div>
 
-            {/* Feature 3: Metric Summary Cards */}
-            <MetricCards portfolio={portfolio} />
+            {activeSection === 'overview' && (
+              <>
+                {/* Feature 3: Metric Summary Cards */}
+                <MetricCards portfolio={portfolio} />
 
-            {/* Feature 5: AI Portfolio Summary */}
-            <AISummaryCard portfolio={portfolio} />
+                {/* Feature 5: AI Portfolio Summary */}
+                <AISummaryCard portfolio={portfolio} />
 
-            {/* Feature 3: Visual Charts (Allocation, Sector, Value Over Time) */}
-            <PortfolioCharts portfolio={portfolio} />
+                {/* Feature 3: Visual Charts (Allocation, Sector, Value Over Time) */}
+                <PortfolioCharts portfolio={portfolio} />
 
-            {/* Feature 2: Portfolio Holdings Table */}
-            <HoldingsTable
-              holdings={portfolio.holdings}
-              onSelectStock={(t) => setSelectedStockTicker(t)}
-              onEditHolding={(h) => setEditingHolding(h)}
-              onDeleteHolding={handleDeleteHolding}
-              onOpenAddHolding={() => { setInitialAddTicker(''); setAddHoldingOpen(true); }}
-            />
+                {/* Feature 2: Portfolio Holdings Table */}
+                <HoldingsTable
+                  holdings={portfolio.holdings}
+                  onSelectStock={(t) => setSelectedStockTicker(t)}
+                  onEditHolding={(h) => setEditingHolding(h)}
+                  onDeleteHolding={handleDeleteHolding}
+                  onOpenAddHolding={() => { setInitialAddTicker(''); setAddHoldingOpen(true); }}
+                />
+
+                {/* Cash Flow & Corporate Action Ledger */}
+                <TransactionLedgerPanel
+                  portfolio={portfolio}
+                  onPortfolioUpdated={(updated) => setPortfolio(updated)}
+                />
+              </>
+            )}
+
+            {activeSection === 'performance' && <PerformancePanel portfolio={portfolio} />}
+            {activeSection === 'risk' && <RiskAnalyticsPanel portfolio={portfolio} />}
+            {activeSection === 'benchmark' && <BenchmarkPanel portfolio={portfolio} />}
+            {activeSection === 'diversification' && <DiversificationPanel portfolio={portfolio} />}
+            {activeSection === 'optimization' && <OptimizationPanel portfolio={portfolio} />}
+            {activeSection === 'backtesting' && <BacktestPanel portfolio={portfolio} />}
+            {activeSection === 'monte_carlo' && <MonteCarloPanel portfolio={portfolio} />}
+            {activeSection === 'scenario' && <ScenarioPanel portfolio={portfolio} />}
+            {activeSection === 'research' && <EquityResearchPanel portfolio={portfolio} />}
+            {activeSection === 'ai_intelligence' && <AIIntelligencePanel portfolio={portfolio} />}
           </div>
         ) : (
           <div className="py-20 text-center space-y-4">

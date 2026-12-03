@@ -1,7 +1,32 @@
-import { Holding, Portfolio, StockDetail, User } from '../src/types.js';
+import { Holding, Portfolio, PortfolioTransaction, StockDetail, TransactionType, User } from '../src/types.js';
 import { fetchLiveMarketStock } from './stockFetcher.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+
+function hashPassword(plain: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(plain, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPasswordAgainstStored(plain: string, stored: string): { valid: boolean; needsRehash: boolean } {
+  if (!stored) return { valid: false, needsRehash: false };
+  if (stored.startsWith('scrypt:')) {
+    const parts = stored.split(':');
+    if (parts.length !== 3) return { valid: false, needsRehash: false };
+    const [, salt, hexHash] = parts;
+    const expected = Buffer.from(hexHash, 'hex');
+    const actual = crypto.scryptSync(plain, salt, 64);
+    if (expected.length !== actual.length) return { valid: false, needsRehash: false };
+    return { valid: crypto.timingSafeEqual(expected, actual), needsRehash: false };
+  }
+  // Legacy plaintext compatibility: constant-time digest comparison, then upgrade to scrypt hash
+  const a = crypto.createHash('sha256').update(plain, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(stored, 'utf8').digest();
+  const match = crypto.timingSafeEqual(a, b);
+  return { valid: match, needsRehash: match };
+}
 
 // Pre-populated market tickers database with detailed financial metrics
 export const MARKET_STOCKS: Record<string, StockDetail> = {
@@ -476,7 +501,7 @@ function initAndLoadStore(): DatabaseStore {
       }
     ],
     passwords: {
-      'investor@example.com': 'password123'
+      'investor@example.com': hashPassword('password123')
     },
     portfolios: [
       {
@@ -664,7 +689,7 @@ export const db = {
   setUserPassword: (identifierOrEmail: string, pass: string): void => {
     const user = db.findUserByIdentifier(identifierOrEmail);
     const key = user ? user.email.toLowerCase() : identifierOrEmail.toLowerCase();
-    passwords[key] = pass;
+    passwords[key] = hashPassword(pass);
     persistStore();
   },
 
@@ -683,7 +708,7 @@ export const db = {
       ...profile
     };
     users.push(newUser);
-    passwords[email.toLowerCase()] = pass;
+    passwords[email.toLowerCase()] = hashPassword(pass);
 
     // Create default starter portfolio (0 holdings)
     const newPortfolio: Portfolio = recalculatePortfolio({
@@ -756,7 +781,14 @@ export const db = {
   verifyPassword: (identifierOrEmail: string, pass: string): boolean => {
     const user = db.findUserByIdentifier(identifierOrEmail);
     const key = user ? user.email.toLowerCase() : identifierOrEmail.toLowerCase();
-    return passwords[key] === pass;
+    const stored = passwords[key];
+    if (!stored) return false;
+    const result = verifyPasswordAgainstStored(pass, stored);
+    if (result.valid && result.needsRehash) {
+      passwords[key] = hashPassword(pass);
+      persistStore();
+    }
+    return result.valid;
   },
 
   getUserPortfolios: async (userId: string): Promise<Portfolio[]> => {
@@ -869,6 +901,20 @@ export const db = {
       portfolios[portIndex].holdings.push(newHolding);
     }
 
+    portfolios[portIndex].transactions = portfolios[portIndex].transactions || [];
+    portfolios[portIndex].transactions!.push({
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      portfolioId,
+      type: 'BUY',
+      date: new Date().toISOString().split('T')[0],
+      ticker: tickerUpper,
+      shares,
+      price: purchasePrice,
+      amount: Number((shares * purchasePrice).toFixed(2)),
+      note: `Purchased ${shares} shares of ${tickerUpper} @ $${purchasePrice.toFixed(2)}`,
+      createdAt: new Date().toISOString()
+    });
+
     portfolios[portIndex] = recalculatePortfolio(portfolios[portIndex]);
     persistStore();
     return newHolding;
@@ -904,10 +950,89 @@ export const db = {
     const portIndex = portfolios.findIndex((p) => p.id === portfolioId);
     if (portIndex === -1) return false;
 
+    const removed = portfolios[portIndex].holdings.find((h) => h.id === holdingId);
+    if (removed) {
+      portfolios[portIndex].transactions = portfolios[portIndex].transactions || [];
+      portfolios[portIndex].transactions!.push({
+        id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        portfolioId,
+        type: 'SELL',
+        date: new Date().toISOString().split('T')[0],
+        ticker: removed.ticker,
+        shares: removed.shares,
+        price: removed.currentPrice,
+        amount: Number((removed.shares * removed.currentPrice).toFixed(2)),
+        note: `Closed position ${removed.ticker} (${removed.shares} shares)`,
+        createdAt: new Date().toISOString()
+      });
+    }
+
     portfolios[portIndex].holdings = portfolios[portIndex].holdings.filter((h) => h.id !== holdingId);
     portfolios[portIndex] = recalculatePortfolio(portfolios[portIndex]);
     persistStore();
     return true;
+  },
+
+  getTransactions: (portfolioId: string): PortfolioTransaction[] => {
+    const port = portfolios.find((p) => p.id === portfolioId);
+    if (!port) return [];
+    return [...(port.transactions || [])].sort((a, b) => b.date.localeCompare(a.date));
+  },
+
+  addTransaction: (
+    portfolioId: string,
+    payload: {
+      type: TransactionType;
+      date: string;
+      ticker?: string;
+      shares?: number;
+      price?: number;
+      amount: number;
+      splitRatio?: number;
+      note?: string;
+    }
+  ): PortfolioTransaction | null => {
+    const portIndex = portfolios.findIndex((p) => p.id === portfolioId);
+    if (portIndex === -1) return null;
+    portfolios[portIndex].transactions = portfolios[portIndex].transactions || [];
+
+    const tx: PortfolioTransaction = {
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      portfolioId,
+      type: payload.type,
+      date: payload.date,
+      ticker: payload.ticker ? payload.ticker.toUpperCase() : undefined,
+      shares: payload.shares,
+      price: payload.price,
+      amount: Number(payload.amount.toFixed(2)),
+      splitRatio: payload.splitRatio,
+      note: payload.note || '',
+      createdAt: new Date().toISOString(),
+    };
+
+    // Apply stock split directly to existing holding if SPLIT and ratio > 0
+    if (tx.type === 'SPLIT' && tx.ticker && tx.splitRatio && tx.splitRatio > 0) {
+      const hIdx = portfolios[portIndex].holdings.findIndex((h) => h.ticker === tx.ticker);
+      if (hIdx > -1) {
+        const h = portfolios[portIndex].holdings[hIdx];
+        h.shares = Number((h.shares * tx.splitRatio).toFixed(6));
+        h.purchasePrice = Number((h.purchasePrice / tx.splitRatio).toFixed(4));
+      }
+      portfolios[portIndex] = recalculatePortfolio(portfolios[portIndex]);
+    }
+
+    portfolios[portIndex].transactions!.push(tx);
+    persistStore();
+    return tx;
+  },
+
+  deleteTransaction: (portfolioId: string, txId: string): boolean => {
+    const portIndex = portfolios.findIndex((p) => p.id === portfolioId);
+    if (portIndex === -1) return false;
+    const prev = portfolios[portIndex].transactions || [];
+    portfolios[portIndex].transactions = prev.filter((t) => t.id !== txId);
+    persistStore();
+    return portfolios[portIndex].transactions!.length < prev.length;
   },
 
   searchStocks: async (query: string): Promise<StockDetail[]> => {

@@ -1,0 +1,9 @@
+# Runtime Python engine uses Python 3.11 standard library exclusively (zero third-party wheels required)
+# Optional scientific & FastAPI microservice deployment packages for containerized / external FastAPI runners:
+numpy>=1.26.0,<3.0.0
+pandas>=2.2.0,<3.0.0
+scipy>=1.12.0,<2.0.0
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.7.0,<3.0.0
+pytest>=8.0.0,<9.0.0
