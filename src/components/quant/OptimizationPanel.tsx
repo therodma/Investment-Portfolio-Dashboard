@@ -16,24 +16,45 @@ import {
   DataMetaBanner,
   MethodologyBox,
   PeriodSelector,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
 } from './QuantShared';
 
-export const OptimizationPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const OptimizationPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
+  const holdingCount = portfolio.holdings.length;
+  const minFeasibleCap = holdingCount > 0 ? Math.min(100, Math.ceil(100 / holdingCount)) : 15;
+  const initialCap = holdingCount === 2 ? 75 : Math.max(40, minFeasibleCap);
+
   const [period, setPeriod] = useState<AnalysisPeriod>('3Y');
-  const [maxWeightPct, setMaxWeightPct] = useState<number>(40);
+  const [maxWeightPct, setMaxWeightPct] = useState<number>(initialCap);
   const [data, setData] = useState<PortfolioOptimizationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (holdingCount === 2 && maxWeightPct <= 50) {
+      setMaxWeightPct(75);
+    } else if (holdingCount > 0 && maxWeightPct < minFeasibleCap) {
+      setMaxWeightPct(minFeasibleCap);
+    }
+  }, [holdingCount, minFeasibleCap]);
+
+  const effectiveMaxWeight = Math.max(maxWeightPct, minFeasibleCap);
+
   const load = async () => {
-    if (!portfolio || portfolio.holdings.length === 0) return;
+    if (!portfolio || portfolio.holdings.length < 2) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getPortfolioOptimization(portfolio.id, period, maxWeightPct);
+      const res = await api.getPortfolioOptimization(portfolio.id, period, effectiveMaxWeight);
       setData(res);
     } catch (err: any) {
       setError(err.message || 'Optimization failed.');
@@ -44,13 +65,17 @@ export const OptimizationPanel: React.FC<{ portfolio: Portfolio }> = ({ portfoli
 
   useEffect(() => {
     load();
-  }, [portfolio.id, portfolio.holdings.length, portfolio.updatedAt, period, maxWeightPct]);
+  }, [portfolio.id, portfolio.holdings.length, portfolio.updatedAt, period, effectiveMaxWeight]);
 
   if (portfolio.holdings.length < 2) {
     return (
       <QuantEmptyState
         title="Need At Least 2 Holdings for MPT Optimization"
         description="Modern Portfolio Theory optimization solves multi-asset covariance trade-offs across two or more securities. Add another asset to construct the efficient frontier."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }
@@ -73,14 +98,14 @@ export const OptimizationPanel: React.FC<{ portfolio: Portfolio }> = ({ portfoli
             <span className="text-[11px] text-slate-400">Max Asset Cap:</span>
             <input
               type="range"
-              min={15}
+              min={minFeasibleCap}
               max={100}
               step={5}
-              value={maxWeightPct}
+              value={effectiveMaxWeight}
               onChange={(e) => setMaxWeightPct(Number(e.target.value))}
               className="w-24 accent-blue-500 cursor-pointer"
             />
-            <span className="text-xs font-mono text-white w-9">{maxWeightPct}%</span>
+            <span className="text-xs font-mono text-white w-9">{effectiveMaxWeight}%</span>
           </div>
         </div>
       </div>
@@ -146,7 +171,7 @@ export const OptimizationPanel: React.FC<{ portfolio: Portfolio }> = ({ portfoli
                   />
                   <Tooltip
                     contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                    formatter={(val: number, name: string) => [`${val.toFixed(2)}%`, name]}
+                    formatter={(val: any, name: string) => [typeof val === 'number' ? `${val.toFixed(2)}%` : String(val ?? ''), name]}
                   />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Line

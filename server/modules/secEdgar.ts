@@ -19,7 +19,10 @@ async function getCikLookup(): Promise<Record<string, { cik: string; title: stri
   }
 
   try {
-    const res = await fetch('https://www.sec.gov/files/company_tickers.json', { headers: SEC_HEADERS });
+    const res = await fetch('https://www.sec.gov/files/company_tickers.json', {
+      headers: SEC_HEADERS,
+      signal: AbortSignal.timeout(8000),
+    });
     if (res.ok) {
       const json = (await res.json()) as Record<string, { cik_str: number; ticker: string; title: string }>;
       const map: Record<string, { cik: string; title: string }> = {};
@@ -211,6 +214,7 @@ export async function fetchFundamentalMetrics(rawTicker: string): Promise<Fundam
       try {
         const res = await fetch(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cikEntry.cik}.json`, {
           headers: SEC_HEADERS,
+          signal: AbortSignal.timeout(8000),
         });
         if (res.ok) {
           const facts = await res.json();

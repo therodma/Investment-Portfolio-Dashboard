@@ -23,6 +23,7 @@ import { MonteCarloPanel } from './components/quant/MonteCarloPanel';
 import { ScenarioPanel } from './components/quant/ScenarioPanel';
 import { EquityResearchPanel } from './components/quant/EquityResearchPanel';
 import { AIIntelligencePanel } from './components/quant/AIIntelligencePanel';
+import { TabFeatureSummary, TabFeatureSummaryItem } from './components/quant/QuantShared';
 import {
   Activity,
   AlertCircle,
@@ -67,8 +68,121 @@ const WORKSPACE_TABS: { id: WorkspaceSection; label: string; icon: React.Compone
   { id: 'ai_intelligence', label: 'AI Intelligence', icon: Sparkles },
 ];
 
+const TAB_FEATURE_SUMMARIES: Record<WorkspaceSection, TabFeatureSummaryItem> = {
+  overview: {
+    title: 'Portfolio Overview',
+    subtitle: 'Manage positions, cash flows, and live market valuation',
+    features: [
+      'Track Total Portfolio Value, Gain/Loss, Daily Change, and top/bottom performers',
+      'Add, edit, or delete stock and ETF holdings and open detailed stock quote cards',
+      'Inspect interactive Allocation, Sector Breakdown, and Value-Over-Time charts',
+      'Record Deposits, Withdrawals, Buys, Sells, Dividends, and Stock Splits in the Ledger, plus read an AI portfolio summary',
+    ],
+  },
+  performance: {
+    title: 'Performance Analytics',
+    subtitle: 'Deterministic return attribution, dividend yield, and concentration',
+    features: [
+      'Analyze Cumulative Return, Daily/21-Day Return, CAGR, and Time-Weighted Return (TWR) across 1M–MAX windows',
+      'Compute Money-Weighted Return (XIRR) from your dated ledger cash flows and transactions',
+      'Measure Herfindahl-Hirschman Index (HHI), effective holdings count, and top-position concentration',
+      'Inspect trailing dividend yield, estimated annual income, cumulative growth, monthly return bars, and per-asset attribution',
+    ],
+  },
+  risk: {
+    title: 'Risk Analytics',
+    subtitle: 'Institutional tail-risk, drawdown, and risk-adjusted ratio modeling',
+    features: [
+      'Configure analysis horizon, benchmark ticker, VaR confidence level (90%/95%/99%), and custom or live T-Bill risk-free rate',
+      'Evaluate Sharpe, Sortino, Treynor, Annualized Volatility, Downside Deviation, Beta, Alpha, Tracking Error, and Information Ratio',
+      'Compare empirical Historical VaR & CVaR (Expected Shortfall) against Parametric Gaussian estimates',
+      'Explore Historical Underwater Drawdown curves, Daily Return Distribution histograms, and metric explanation tooltips',
+    ],
+  },
+  benchmark: {
+    title: 'Benchmark Comparison',
+    subtitle: 'Trading-day aligned performance against market indices or custom tickers',
+    features: [
+      'Compare against S&P 500 (SPY), Nasdaq-100 (QQQ), Dow Jones (DIA), Russell 2000 (IWM), Total Market (VTI), or any custom ticker',
+      'Plot normalized cumulative growth curves (Base = 100) aligned strictly on common trading dates',
+      'Track Excess Active Return, Relative Volatility, Beta, Alpha, Information Ratio, and Up/Down Capture Ratios',
+      'Analyze 63-day Rolling Beta, Rolling Tracking Error, and Benchmark-Relative Drawdown spreads',
+    ],
+  },
+  diversification: {
+    title: 'Diversification',
+    subtitle: 'Cross-asset correlation matrices, covariance, and risk budgeting',
+    features: [
+      'Toggle between Pairwise Return Correlation Heatmap and Annualized Covariance Matrix across 1M–MAX windows',
+      'Quantify Diversification Benefit (%), Diversification Ratio, and identify highly correlated holding pairs (|r| >= 0.70)',
+      'Compare Capital Weight (%) vs. Component Risk Contribution (%) and Marginal/Component Volatility Risk (MCR/CCR)',
+      'Monitor Rolling 63-Day Pairwise Correlations to spot changing co-movement regimes',
+    ],
+  },
+  optimization: {
+    title: 'Portfolio Optimization',
+    subtitle: 'Read-only Modern Portfolio Theory & Risk Parity frontier solver',
+    features: [
+      'Compare Current Portfolio against Minimum Variance, Maximum Sharpe Ratio, Equal Weight (1/N), and Risk Parity (ERC)',
+      'Adjust the Maximum Single-Asset Weight Cap slider and analysis horizon dynamically',
+      'Visualize the long-only Efficient Frontier (Volatility vs. Expected Return) with strategy overlays',
+      'Review proposed target weights and rebalancing deltas in advisory read-only mode without modifying holdings',
+    ],
+  },
+  backtesting: {
+    title: 'Strategy Backtesting',
+    subtitle: 'Look-ahead-bias-free historical simulation with realistic friction',
+    features: [
+      'Backtest Current, Equal Weight, Trailing Min-Variance, Max-Sharpe, Risk Parity, or Custom Target allocations',
+      'Configure start/end dates, initial capital, monthly recurring contributions, and Buy & Hold/Monthly/Quarterly/Annual rebalancing',
+      'Model transaction costs (bps), toggle ex-dividend reinvestment, and benchmark against major market ETFs',
+      'Inspect Strategy Equity vs. Benchmark, Contributed Basis, Drawdown, Turnover, and survivorship bias disclosures',
+    ],
+  },
+  monte_carlo: {
+    title: 'Monte Carlo',
+    subtitle: 'Cholesky-correlated stochastic wealth forecasting',
+    features: [
+      'Run 1,000, 5,000, or 10,000 correlated simulation paths across 1–40 year horizons with reproducible seeds',
+      'Configure initial balance, monthly contributions, financial goal target, expected return/volatility overrides, and inflation adjustment',
+      'View 5th/25th/50th/75th/95th percentile wealth fan charts and 12 sample simulation trajectories',
+      'Evaluate Goal Probability (%), Loss Probability (%), and the terminal wealth probability distribution histogram',
+    ],
+  },
+  scenario: {
+    title: 'Scenario Analysis',
+    subtitle: 'Macro shocks, custom sector/ticker stresses, and historical crises',
+    features: [
+      'Apply preset macro scenarios (Broad Market Correction, Tech Selloff, Rate Hike/Cut, Recession, Volatility Spike)',
+      'Build Custom Shocks by setting broad market %, sector overrides %, and individual ticker shocks %',
+      'Replay observed historical crises (2020 COVID-19 Crash, 2022 Bear Market, 2008 Global Financial Crisis)',
+      'Examine per-holding dollar impact charts and sector stress exposure tables with clear factor vs. shock labeling',
+    ],
+  },
+  research: {
+    title: 'Equity Research',
+    subtitle: 'Audited SEC EDGAR filings paired with live market valuation',
+    features: [
+      'Compare any stock or ETF tickers side-by-side and add suggested sector peers in one click',
+      'Inspect Trailing P/E, P/S, P/B, EV/EBITDA, YoY Revenue & Earnings Growth, ROE, ROIC, Margins, FCF, Debt/Equity, and Dividend metrics',
+      'Visualize 5-Year Audited Revenue, Net Income, and Free Cash Flow trends alongside annual statement summaries',
+      'Audit exact data sources and transparent flags whenever forward consensus estimates are unavailable',
+    ],
+  },
+  ai_intelligence: {
+    title: 'AI Intelligence',
+    subtitle: 'Grounded executive research synthesis from verified Python analytics',
+    features: [
+      'Select lookback period and benchmark, then run the full 7-stage quantitative pipeline with one click',
+      'Generate a structured executive brief covering Performance, Risk, Diversification, Optimization, and Monte Carlo projections',
+      'Review objective, educational risk-management observations grounded strictly in calculated metrics',
+      'Cross-check every cited figure against the Verified Deterministic Snapshot table',
+    ],
+  },
+};
+
 function MainDashboard() {
-  const { user } = useAuth();
+  const { user, openAuthModal, loginDemo } = useAuth();
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +196,8 @@ function MainDashboard() {
   const [searchModalOpen, setSearchModalOpen] = useState<boolean>(false);
 
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [loadingStarter, setLoadingStarter] = useState<boolean>(false);
+  const [demoLoading, setDemoLoading] = useState<boolean>(false);
 
   const loadPortfolio = async (fresh: boolean = false) => {
     if (fresh) {
@@ -133,12 +249,60 @@ function MainDashboard() {
     setPortfolio(updated);
   };
 
+  const handleOpenAddHolding = () => {
+    if (!user || !portfolio) {
+      openAuthModal('login');
+      return;
+    }
+    setInitialAddTicker('');
+    setAddHoldingOpen(true);
+  };
+
+  const handleLoadStarterPortfolio = async () => {
+    if (!portfolio || loadingStarter) return;
+    setLoadingStarter(true);
+    try {
+      const starterPositions: [string, number, number][] = [
+        ['AAPL', 15, 175],
+        ['MSFT', 8, 365],
+        ['NVDA', 20, 92],
+        ['SPY', 10, 455],
+      ];
+      let latestPortfolio = portfolio;
+      for (const [ticker, shares, purchasePrice] of starterPositions) {
+        latestPortfolio = await api.addHolding(portfolio.id, ticker, shares, purchasePrice);
+      }
+      setPortfolio(latestPortfolio);
+    } catch (err) {
+      console.error('Failed to load starter portfolio:', err);
+    } finally {
+      setLoadingStarter(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setDemoLoading(true);
+    try {
+      await loginDemo();
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
   const openAddWithTicker = (ticker: string) => {
+    if (!user || !portfolio) {
+      openAuthModal('login');
+      return;
+    }
     setInitialAddTicker(ticker);
     setAddHoldingOpen(true);
   };
 
   const scrollToAISummary = () => {
+    if (!user || !portfolio) {
+      openAuthModal('login');
+      return;
+    }
     if (activeSection !== 'overview' && activeSection !== 'ai_intelligence') {
       setActiveSection('ai_intelligence');
       return;
@@ -155,7 +319,7 @@ function MainDashboard() {
     <div className="min-h-screen bg-[#0a0a0b] text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
       {/* Top Navbar */}
       <Navbar
-        onOpenAddHolding={() => { setInitialAddTicker(''); setAddHoldingOpen(true); }}
+        onOpenAddHolding={handleOpenAddHolding}
         onOpenSearch={() => setSearchModalOpen(true)}
         onOpenAI={scrollToAISummary}
       />
@@ -166,7 +330,7 @@ function MainDashboard() {
           aria-label="Quantitative Workspace Sections"
           className="border-b border-white/10 bg-[#0d0d10]/95 backdrop-blur-sm sticky top-16 z-30"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-1.5">
             {WORKSPACE_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeSection === tab.id;
@@ -239,6 +403,8 @@ function MainDashboard() {
               </a>
             </div>
 
+            <TabFeatureSummary item={TAB_FEATURE_SUMMARIES[activeSection]} />
+
             {activeSection === 'overview' && (
               <>
                 {/* Feature 3: Metric Summary Cards */}
@@ -267,26 +433,122 @@ function MainDashboard() {
               </>
             )}
 
-            {activeSection === 'performance' && <PerformancePanel portfolio={portfolio} />}
-            {activeSection === 'risk' && <RiskAnalyticsPanel portfolio={portfolio} />}
-            {activeSection === 'benchmark' && <BenchmarkPanel portfolio={portfolio} />}
-            {activeSection === 'diversification' && <DiversificationPanel portfolio={portfolio} />}
-            {activeSection === 'optimization' && <OptimizationPanel portfolio={portfolio} />}
-            {activeSection === 'backtesting' && <BacktestPanel portfolio={portfolio} />}
-            {activeSection === 'monte_carlo' && <MonteCarloPanel portfolio={portfolio} />}
-            {activeSection === 'scenario' && <ScenarioPanel portfolio={portfolio} />}
+            {activeSection === 'performance' && (
+              <PerformancePanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
+            {activeSection === 'risk' && (
+              <RiskAnalyticsPanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
+            {activeSection === 'benchmark' && (
+              <BenchmarkPanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
+            {activeSection === 'diversification' && (
+              <DiversificationPanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
+            {activeSection === 'optimization' && (
+              <OptimizationPanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
+            {activeSection === 'backtesting' && (
+              <BacktestPanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
+            {activeSection === 'monte_carlo' && (
+              <MonteCarloPanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+              />
+            )}
+            {activeSection === 'scenario' && (
+              <ScenarioPanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
             {activeSection === 'research' && <EquityResearchPanel portfolio={portfolio} />}
-            {activeSection === 'ai_intelligence' && <AIIntelligencePanel portfolio={portfolio} />}
+            {activeSection === 'ai_intelligence' && (
+              <AIIntelligencePanel
+                portfolio={portfolio}
+                onAddHolding={handleOpenAddHolding}
+                onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                loadingStarter={loadingStarter}
+                onBackToOverview={() => setActiveSection('overview')}
+              />
+            )}
+          </div>
+        ) : !user ? (
+          <div className="max-w-xl mx-auto my-14 bg-[#0f0f12] border border-white/10 rounded-2xl p-8 text-center space-y-4">
+            <h2 className="text-xl font-bold text-white">Institutional Portfolio & Quantitative Analytics</h2>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Sign in to access your saved holdings or explore all 11 analytics tabs—including risk modeling, MPT optimization, historical backtesting, Monte Carlo simulation, and SEC EDGAR equity research—with the sample Demo Investor portfolio.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => openAuthModal('login')}
+                className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-4 py-2 rounded-xl text-xs cursor-pointer transition-colors"
+              >
+                Log In / Sign Up
+              </button>
+              <button
+                type="button"
+                disabled={demoLoading}
+                onClick={handleDemoLogin}
+                className="bg-white/5 hover:bg-white/10 border border-white/15 text-slate-100 font-semibold px-4 py-2 rounded-xl text-xs cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {demoLoading ? 'Loading Demo Account...' : 'Try Demo Investor Portfolio'}
+              </button>
+            </div>
           </div>
         ) : (
           <div className="py-20 text-center space-y-4">
             <h2 className="text-xl font-bold text-white">No Portfolio Found</h2>
-            <p className="text-xs text-slate-400">Create your first portfolio holding to unlock analytics.</p>
+            <p className="text-xs text-slate-400">Reload your account to initialize a portfolio workspace.</p>
             <button
-              onClick={() => { setInitialAddTicker(''); setAddHoldingOpen(true); }}
-              className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-4 py-2 rounded-xl text-xs"
+              type="button"
+              onClick={() => loadPortfolio(true)}
+              className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-4 py-2 rounded-xl text-xs cursor-pointer"
             >
-              Add First Position
+              Initialize Portfolio
             </button>
           </div>
         )}

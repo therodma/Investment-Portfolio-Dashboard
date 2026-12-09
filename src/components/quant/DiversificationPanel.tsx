@@ -18,6 +18,7 @@ import {
   fmtNum,
   fmtPct,
   PeriodSelector,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
@@ -34,7 +35,13 @@ function corrCellColor(val: number): string {
 
 const LINE_COLORS = ['#3b82f6', '#10b981', '#f59e0b'];
 
-export const DiversificationPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const DiversificationPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
   const [period, setPeriod] = useState<AnalysisPeriod>('1Y');
   const [matrixMode, setMatrixMode] = useState<'correlation' | 'covariance'>('correlation');
   const [data, setData] = useState<DiversificationAnalysisResponse | null>(null);
@@ -64,6 +71,10 @@ export const DiversificationPanel: React.FC<{ portfolio: Portfolio }> = ({ portf
       <QuantEmptyState
         title="No Holdings for Correlation Analysis"
         description="Add multiple holdings to inspect pairwise return correlations, covariance matrices, and Marginal/Component Risk Contributions."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }

@@ -19,12 +19,18 @@ import {
 import {
   fmtMoney,
   fmtPct,
+  QuantEmptyActionProps,
   QuantErrorState,
   QuantLoadingState,
   QuantMetricTile,
 } from './QuantShared';
 
-export const MonteCarloPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const MonteCarloPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+}) => {
   const defaultVal = Math.max(10000, Math.round(portfolio.totalValue || 25000));
   const [initialValue, setInitialValue] = useState(defaultVal);
   const [horizonYears, setHorizonYears] = useState(10);
@@ -68,7 +74,7 @@ export const MonteCarloPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio 
 
   useEffect(() => {
     run();
-  }, [portfolio.id]);
+  }, [portfolio.id, portfolio.holdings.length]);
 
   // Build stacked band fields for p5->p25->p50->p75->p95 fan chart
   const fanBands = (data?.fanChart || []).map((pt) => ({
@@ -86,6 +92,34 @@ export const MonteCarloPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio 
 
   return (
     <div className="space-y-5">
+      {portfolio.holdings.length === 0 && (onAddHolding || onLoadStarterPortfolio) && (
+        <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
+          <span>
+            Simulating a baseline portfolio (8% expected return, 15% volatility) because your portfolio has no holdings yet.
+          </span>
+          <div className="flex items-center gap-2">
+            {onAddHolding && (
+              <button
+                type="button"
+                onClick={onAddHolding}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg cursor-pointer"
+              >
+                + Add Position
+              </button>
+            )}
+            {onLoadStarterPortfolio && (
+              <button
+                type="button"
+                disabled={loadingStarter}
+                onClick={onLoadStarterPortfolio}
+                className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/15 text-slate-100 font-semibold rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                {loadingStarter ? 'Loading...' : 'Load Starter Portfolio'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -268,7 +302,7 @@ export const MonteCarloPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio 
                   <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} tickFormatter={(v) => `$${Math.round(v / 1000)}k`} />
                   <Tooltip
                     contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                    formatter={(val: number, name: string) => [fmtMoney(val), name]}
+                    formatter={(val: any, name: string) => [typeof val === 'number' ? fmtMoney(val) : String(val ?? ''), name]}
                   />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Area type="monotone" dataKey="p5" name="5th Percentile" stroke="#f43f5e" fill="#f43f5e" fillOpacity={0.08} strokeDasharray="3 3" />
@@ -294,7 +328,7 @@ export const MonteCarloPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio 
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} tickFormatter={(v) => `$${Math.round(v / 1000)}k`} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number, name: string) => [fmtMoney(val), name]}
+                      formatter={(val: any, name: string) => [typeof val === 'number' ? fmtMoney(val) : String(val ?? ''), name]}
                     />
                     {sampleKeys.slice(0, 12).map((k, idx) => (
                       <Line
@@ -322,7 +356,7 @@ export const MonteCarloPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio 
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number) => [`${val} paths`, 'Simulations']}
+                      formatter={(val: any) => [`${val ?? 0} paths`, 'Simulations']}
                     />
                     <Bar dataKey="count" radius={[3, 3, 0, 0]}>
                       {data.histogram.map((b, i) => (

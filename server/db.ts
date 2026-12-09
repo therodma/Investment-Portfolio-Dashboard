@@ -417,6 +417,149 @@ interface DatabaseStore {
   portfolios: Portfolio[];
 }
 
+function buildSeededDemoPortfolio(): Portfolio {
+  const seedDate = new Date(Date.now() - 365 * 86400 * 1000).toISOString().split('T')[0];
+  const nowIso = new Date().toISOString();
+  const base: Portfolio = {
+    id: 'p_demo',
+    userId: 'usr_demo',
+    name: 'Core Portfolio',
+    holdings: [
+      {
+        id: 'h_demo_aapl',
+        portfolioId: 'p_demo',
+        ticker: 'AAPL',
+        companyName: MARKET_STOCKS.AAPL.name,
+        shares: 15,
+        purchasePrice: 175,
+        currentPrice: MARKET_STOCKS.AAPL.price,
+        sector: MARKET_STOCKS.AAPL.sector,
+        assetType: 'stock',
+        totalValue: 0,
+        totalGainLoss: 0,
+        totalGainLossPercent: 0,
+        dailyGainLoss: 0,
+        dailyGainLossPercent: 0,
+        allocationPercent: 0,
+        addedAt: seedDate,
+      },
+      {
+        id: 'h_demo_msft',
+        portfolioId: 'p_demo',
+        ticker: 'MSFT',
+        companyName: MARKET_STOCKS.MSFT.name,
+        shares: 8,
+        purchasePrice: 365,
+        currentPrice: MARKET_STOCKS.MSFT.price,
+        sector: MARKET_STOCKS.MSFT.sector,
+        assetType: 'stock',
+        totalValue: 0,
+        totalGainLoss: 0,
+        totalGainLossPercent: 0,
+        dailyGainLoss: 0,
+        dailyGainLossPercent: 0,
+        allocationPercent: 0,
+        addedAt: seedDate,
+      },
+      {
+        id: 'h_demo_nvda',
+        portfolioId: 'p_demo',
+        ticker: 'NVDA',
+        companyName: MARKET_STOCKS.NVDA.name,
+        shares: 20,
+        purchasePrice: 92,
+        currentPrice: MARKET_STOCKS.NVDA.price,
+        sector: MARKET_STOCKS.NVDA.sector,
+        assetType: 'stock',
+        totalValue: 0,
+        totalGainLoss: 0,
+        totalGainLossPercent: 0,
+        dailyGainLoss: 0,
+        dailyGainLossPercent: 0,
+        allocationPercent: 0,
+        addedAt: seedDate,
+      },
+      {
+        id: 'h_demo_spy',
+        portfolioId: 'p_demo',
+        ticker: 'SPY',
+        companyName: MARKET_STOCKS.SPY.name,
+        shares: 10,
+        purchasePrice: 455,
+        currentPrice: MARKET_STOCKS.SPY.price,
+        sector: MARKET_STOCKS.SPY.sector,
+        assetType: 'etf',
+        totalValue: 0,
+        totalGainLoss: 0,
+        totalGainLossPercent: 0,
+        dailyGainLoss: 0,
+        dailyGainLossPercent: 0,
+        allocationPercent: 0,
+        addedAt: seedDate,
+      },
+    ],
+    transactions: [
+      {
+        id: 'tx_demo_aapl',
+        portfolioId: 'p_demo',
+        type: 'BUY',
+        date: seedDate,
+        ticker: 'AAPL',
+        shares: 15,
+        price: 175,
+        amount: 2625,
+        note: 'Starter position: 15 shares of AAPL @ $175.00',
+        createdAt: nowIso,
+      },
+      {
+        id: 'tx_demo_msft',
+        portfolioId: 'p_demo',
+        type: 'BUY',
+        date: seedDate,
+        ticker: 'MSFT',
+        shares: 8,
+        price: 365,
+        amount: 2920,
+        note: 'Starter position: 8 shares of MSFT @ $365.00',
+        createdAt: nowIso,
+      },
+      {
+        id: 'tx_demo_nvda',
+        portfolioId: 'p_demo',
+        type: 'BUY',
+        date: seedDate,
+        ticker: 'NVDA',
+        shares: 20,
+        price: 92,
+        amount: 1840,
+        note: 'Starter position: 20 shares of NVDA @ $92.00',
+        createdAt: nowIso,
+      },
+      {
+        id: 'tx_demo_spy',
+        portfolioId: 'p_demo',
+        type: 'BUY',
+        date: seedDate,
+        ticker: 'SPY',
+        shares: 10,
+        price: 455,
+        amount: 4550,
+        note: 'Starter position: 10 shares of SPY @ $455.00',
+        createdAt: nowIso,
+      },
+    ],
+    totalValue: 0,
+    totalCost: 0,
+    totalGainLoss: 0,
+    totalGainLossPercent: 0,
+    dailyGainLoss: 0,
+    dailyGainLossPercent: 0,
+    holdingsCount: 4,
+    updatedAt: nowIso,
+  };
+  return recalculatePortfolio(base);
+}
+
 function initAndLoadStore(): DatabaseStore {
   try {
     if (!fs.existsSync(DATA_DIR)) {
@@ -426,6 +569,7 @@ function initAndLoadStore(): DatabaseStore {
       const data = fs.readFileSync(STORE_FILE, 'utf-8');
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed.users) && parsed.passwords && Array.isArray(parsed.portfolios)) {
+        let modified = false;
         // Ensure owner Roderick Ma exists
         const hasOwner = parsed.users.some(
           (u: any) => u.email?.toLowerCase() === 'roderickma2015@gmail.com' || (u.username && u.username.toLowerCase() === 'therodma')
@@ -458,6 +602,20 @@ function initAndLoadStore(): DatabaseStore {
             holdingsCount: 0,
             updatedAt: new Date().toISOString()
           });
+          modified = true;
+        }
+
+        // Populate Demo Investor starter portfolio only if p_demo is completely empty with no transaction history
+        const demoIdx = parsed.portfolios.findIndex((p: any) => p.id === 'p_demo');
+        if (demoIdx > -1) {
+          const demoPort = parsed.portfolios[demoIdx];
+          if ((!demoPort.holdings || demoPort.holdings.length === 0) && (!demoPort.transactions || demoPort.transactions.length === 0)) {
+            parsed.portfolios[demoIdx] = buildSeededDemoPortfolio();
+            modified = true;
+          }
+        }
+
+        if (modified) {
           try {
             fs.writeFileSync(STORE_FILE, JSON.stringify(parsed, null, 2), 'utf-8');
           } catch (e) {
@@ -504,20 +662,7 @@ function initAndLoadStore(): DatabaseStore {
       'investor@example.com': hashPassword('password123')
     },
     portfolios: [
-      {
-        id: 'p_demo',
-        userId: 'usr_demo',
-        name: 'Core Portfolio',
-        holdings: [],
-        totalValue: 0,
-        totalCost: 0,
-        totalGainLoss: 0,
-        totalGainLossPercent: 0,
-        dailyGainLoss: 0,
-        dailyGainLossPercent: 0,
-        holdingsCount: 0,
-        updatedAt: new Date().toISOString()
-      },
+      buildSeededDemoPortfolio(),
       {
         id: 'p_owner',
         userId: 'usr_owner',

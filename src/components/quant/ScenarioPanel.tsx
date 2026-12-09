@@ -14,6 +14,7 @@ import {
 import {
   fmtMoney,
   fmtPct,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
@@ -35,7 +36,13 @@ const HISTORICAL_CRISES = [
   { id: 'gfc_2008', label: '2008 Global Financial Crisis (Oct 2007 – Mar 2009)' },
 ];
 
-export const ScenarioPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const ScenarioPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
   const [mode, setMode] = useState<'preset' | 'custom' | 'historical'>('preset');
   const [presetId, setPresetId] = useState('broad_market_drop');
   const [crisisId, setCrisisId] = useState<'gfc_2008' | 'covid_2020' | 'downturn_2022'>('covid_2020');
@@ -78,13 +85,17 @@ export const ScenarioPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio })
 
   useEffect(() => {
     if (portfolio.holdings.length > 0) run();
-  }, [portfolio.id, mode, presetId, crisisId]);
+  }, [portfolio.id, portfolio.holdings.length, mode, presetId, crisisId]);
 
   if (portfolio.holdings.length === 0) {
     return (
       <QuantEmptyState
         title="No Holdings for Stress Testing"
         description="Add positions to evaluate macro shocks, custom sector/ticker scenarios, and historical market crisis replays."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }
@@ -272,7 +283,7 @@ export const ScenarioPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio })
                     <YAxis type="category" dataKey="ticker" tick={{ fill: '#e2e8f0', fontSize: 11 }} width={56} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number) => [fmtMoney(val), 'Impact']}
+                      formatter={(val: any) => [typeof val === 'number' ? fmtMoney(val) : String(val ?? ''), 'Impact']}
                     />
                     <Bar dataKey="dollarChange" radius={[0, 4, 4, 0]}>
                       {data.holdingsImpact.map((h, i) => (

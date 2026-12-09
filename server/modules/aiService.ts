@@ -128,31 +128,43 @@ Output strictly valid JSON matching this schema:
   ]
 }
 `;
-      const response = await client.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-        },
-      });
+      const modelsToTry = ['gemini-4-hydrogen', 'gemini-2.5-flash'];
+      for (const modelName of modelsToTry) {
+        try {
+          const response = await Promise.race([
+            client.models.generateContent({
+              model: modelName,
+              contents: prompt,
+              config: {
+                responseMimeType: 'application/json',
+              },
+            }),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error(`Gemini timeout (${modelName})`)), 12000)
+            ),
+          ]);
 
-      const raw = response.text || '';
-      const parsed = JSON.parse(raw);
+          const raw = response.text || '';
+          const parsed = JSON.parse(raw);
 
-      return {
-        executiveSummary: String(parsed.executiveSummary || ''),
-        performanceAnalysis: String(parsed.performanceAnalysis || ''),
-        riskAssessment: String(parsed.riskAssessment || ''),
-        diversificationAndCorrelation: String(parsed.diversificationAndCorrelation || ''),
-        optimizationAndSimulationCommentary: String(parsed.optimizationAndSimulationCommentary || ''),
-        actionableConsiderations: Array.isArray(parsed.actionableConsiderations)
-          ? parsed.actionableConsiderations.map(String)
-          : [],
-        disclaimer,
-        modelUsed: 'gemini-4-hydrogen',
-        deterministicSnapshotUsed: deterministicSnapshot,
-        generatedAt: new Date().toISOString(),
-      };
+          return {
+            executiveSummary: String(parsed.executiveSummary || ''),
+            performanceAnalysis: String(parsed.performanceAnalysis || ''),
+            riskAssessment: String(parsed.riskAssessment || ''),
+            diversificationAndCorrelation: String(parsed.diversificationAndCorrelation || ''),
+            optimizationAndSimulationCommentary: String(parsed.optimizationAndSimulationCommentary || ''),
+            actionableConsiderations: Array.isArray(parsed.actionableConsiderations)
+              ? parsed.actionableConsiderations.map(String)
+              : [],
+            disclaimer,
+            modelUsed: modelName,
+            deterministicSnapshotUsed: deterministicSnapshot,
+            generatedAt: new Date().toISOString(),
+          };
+        } catch (modelErr) {
+          console.warn(`Gemini Quant Report warning (${modelName}):`, modelErr);
+        }
+      }
     } catch (err) {
       console.error('Gemini Quant Report error, falling back to deterministic narrative:', err);
     }

@@ -728,7 +728,7 @@ export function createQuantRouter(): Router {
         holdings: portfolio.holdings,
         seriesMap: barsOut,
         riskFreeRatePct: rfInfo.annualRatePct,
-        maxWeightPct: 40,
+        maxWeightPct: Math.min(100, Math.max(40, Math.ceil(100 / Math.max(1, portfolio.holdings.length)) + 15)),
         meta,
       }),
       runPythonQuantTask<MonteCarloResponse>('monte_carlo', {

@@ -20,13 +20,20 @@ import {
   fmtNum,
   fmtPct,
   MethodologyBox,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
   QuantMetricTile,
 } from './QuantShared';
 
-export const BacktestPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const BacktestPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
   const defaultEnd = new Date().toISOString().split('T')[0];
   const defaultStart = new Date(Date.now() - 3 * 365 * 86400 * 1000).toISOString().split('T')[0];
 
@@ -83,13 +90,17 @@ export const BacktestPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio })
 
   useEffect(() => {
     if (portfolio.holdings.length > 0) run();
-  }, [portfolio.id]);
+  }, [portfolio.id, portfolio.holdings.length]);
 
   if (portfolio.holdings.length === 0) {
     return (
       <QuantEmptyState
         title="No Holdings for Historical Backtesting"
         description="Add portfolio holdings to run historical strategy backtests with rebalancing schedules, transaction costs, and dividend reinvestment."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }
@@ -300,7 +311,7 @@ export const BacktestPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio })
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} tickFormatter={(v) => `$${Math.round(v / 1000)}k`} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number, name: string) => [fmtMoney(val), name]}
+                      formatter={(val: any, name: string) => [typeof val === 'number' ? fmtMoney(val) : String(val ?? ''), name]}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Line type="monotone" dataKey="portfolioValue" name="Strategy Portfolio" stroke="#10b981" strokeWidth={2.2} dot={false} />
@@ -321,7 +332,7 @@ export const BacktestPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio })
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} tickFormatter={(v) => `${v}%`} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number) => [`${val.toFixed(2)}%`, 'Drawdown']}
+                      formatter={(val: any) => [typeof val === 'number' ? `${val.toFixed(2)}%` : String(val ?? ''), 'Drawdown']}
                     />
                     <Area type="monotone" dataKey="drawdownPct" stroke="#f43f5e" fill="#f43f5e" fillOpacity={0.2} strokeWidth={1.8} />
                   </AreaChart>

@@ -20,13 +20,20 @@ import {
   fmtPct,
   MethodologyBox,
   PeriodSelector,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
   QuantMetricTile,
 } from './QuantShared';
 
-export const BenchmarkPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const BenchmarkPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
   const [period, setPeriod] = useState<AnalysisPeriod>('1Y');
   const [benchmark, setBenchmark] = useState<string>('SPY');
   const [data, setData] = useState<BenchmarkComparisonResponse | null>(null);
@@ -56,6 +63,10 @@ export const BenchmarkPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }
       <QuantEmptyState
         title="No Holdings for Benchmark Comparison"
         description="Add positions to compare cumulative growth, relative drawdown, rolling Beta/Alpha, and capture ratios against major market indices."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }

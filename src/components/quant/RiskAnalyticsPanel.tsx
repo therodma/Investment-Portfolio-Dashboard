@@ -20,13 +20,20 @@ import {
   fmtPct,
   MethodologyBox,
   PeriodSelector,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
   QuantMetricTile,
 } from './QuantShared';
 
-export const RiskAnalyticsPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const RiskAnalyticsPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
   const [period, setPeriod] = useState<AnalysisPeriod>('1Y');
   const [benchmark, setBenchmark] = useState<string>('SPY');
   const [confidence, setConfidence] = useState<number>(0.95);
@@ -62,6 +69,10 @@ export const RiskAnalyticsPanel: React.FC<{ portfolio: Portfolio }> = ({ portfol
       <QuantEmptyState
         title="No Holdings for Risk Analysis"
         description="Add holdings to calculate Sharpe, Sortino, Treynor, Maximum Drawdown, Beta, Jensen's Alpha, Value at Risk (VaR), and CVaR."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }
@@ -266,7 +277,7 @@ export const RiskAnalyticsPanel: React.FC<{ portfolio: Portfolio }> = ({ portfol
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} tickFormatter={(v) => `${v}%`} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number) => [`${val.toFixed(2)}%`, 'Drawdown']}
+                      formatter={(val: any) => [typeof val === 'number' ? `${val.toFixed(2)}%` : String(val ?? ''), 'Drawdown']}
                     />
                     <Area type="monotone" dataKey="drawdownPct" stroke="#f43f5e" strokeWidth={2} fill="url(#ddGrad)" />
                   </AreaChart>
@@ -287,7 +298,7 @@ export const RiskAnalyticsPanel: React.FC<{ portfolio: Portfolio }> = ({ portfol
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number) => [`${val} days`, 'Frequency']}
+                      formatter={(val: any) => [`${val ?? 0} days`, 'Frequency']}
                     />
                     <Bar dataKey="count" fill="#3b82f6" radius={[3, 3, 0, 0]} />
                   </BarChart>

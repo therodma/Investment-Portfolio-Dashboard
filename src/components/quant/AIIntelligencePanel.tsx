@@ -5,12 +5,19 @@ import { Sparkles, RefreshCw, CheckCircle2, ShieldAlert } from 'lucide-react';
 import {
   BenchmarkSelector,
   PeriodSelector,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
 } from './QuantShared';
 
-export const AIIntelligencePanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const AIIntelligencePanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
   const [period, setPeriod] = useState<AnalysisPeriod>('1Y');
   const [benchmark, setBenchmark] = useState<string>('SPY');
   const [report, setReport] = useState<AIQuantReportResponse | null>(null);
@@ -36,6 +43,10 @@ export const AIIntelligencePanel: React.FC<{ portfolio: Portfolio }> = ({ portfo
       <QuantEmptyState
         title="No Holdings for Quantitative AI Synthesis"
         description="Add portfolio positions to synthesize deterministic return, risk, correlation, optimization, Monte Carlo, and stress test outputs."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }

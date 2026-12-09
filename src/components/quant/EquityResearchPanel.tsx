@@ -246,6 +246,11 @@ export const EquityResearchPanel: React.FC<{ portfolio: Portfolio }> = ({ portfo
             </div>
           )}
         </>
+      ) : data ? (
+        <div className="bg-[#0f0f12] border border-white/10 rounded-xl p-8 text-center space-y-2">
+          <p className="text-sm font-semibold text-white">No fundamental records found for the selected tickers.</p>
+          <p className="text-xs text-slate-400">Try a valid US-listed equity or ETF ticker such as AAPL, MSFT, NVDA, or SPY.</p>
+        </div>
       ) : null}
     </div>
   );

@@ -20,13 +20,20 @@ import {
   fmtPct,
   MethodologyBox,
   PeriodSelector,
+  QuantEmptyActionProps,
   QuantEmptyState,
   QuantErrorState,
   QuantLoadingState,
   QuantMetricTile,
 } from './QuantShared';
 
-export const PerformancePanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+export const PerformancePanel: React.FC<{ portfolio: Portfolio } & QuantEmptyActionProps> = ({
+  portfolio,
+  onAddHolding,
+  onLoadStarterPortfolio,
+  loadingStarter,
+  onBackToOverview,
+}) => {
   const [period, setPeriod] = useState<AnalysisPeriod>('1Y');
   const [data, setData] = useState<QuantPerformanceResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -55,6 +62,10 @@ export const PerformancePanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio
       <QuantEmptyState
         title="No Holdings for Performance Attribution"
         description="Add stock or ETF holdings to compute cumulative returns, CAGR, Time-Weighted Return (TWR), HHI concentration, and asset attribution."
+        onAddHolding={onAddHolding}
+        onLoadStarterPortfolio={onLoadStarterPortfolio}
+        loadingStarter={loadingStarter}
+        onBackToOverview={onBackToOverview}
       />
     );
   }
@@ -163,7 +174,7 @@ export const PerformancePanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} domain={['auto', 'auto']} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number) => [`${val.toFixed(2)}`, 'Portfolio Index']}
+                      formatter={(val: any) => [typeof val === 'number' ? val.toFixed(2) : String(val ?? ''), 'Portfolio Index']}
                     />
                     <Area type="monotone" dataKey="portfolioIndex" stroke="#3b82f6" strokeWidth={2} fill="url(#perfGrad)" />
                   </AreaChart>
@@ -184,7 +195,7 @@ export const PerformancePanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio
                     <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} tickFormatter={(v) => `${v}%`} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#121216', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(val: number) => [`${val.toFixed(2)}%`, 'Monthly Return']}
+                      formatter={(val: any) => [typeof val === 'number' ? `${val.toFixed(2)}%` : String(val ?? ''), 'Monthly Return']}
                     />
                     <Bar dataKey="returnPct" radius={[4, 4, 0, 0]}>
                       {data.monthlyReturns.slice(-24).map((entry, idx) => (
