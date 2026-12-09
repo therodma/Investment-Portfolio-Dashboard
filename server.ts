@@ -10,7 +10,7 @@ import { OPENAPI_SPEC, renderSwaggerHtml } from './server/openapi.js';
 import { Portfolio } from './src/types.js';
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '2mb' }));
 
@@ -367,50 +367,121 @@ app.get('/api/stocks/:ticker', async (req: Request, res: Response) => {
 
 // 4. AI Portfolio Summary API (Gemini integration server-side)
 app.post('/api/ai/summary', async (req: Request, res: Response) => {
-  const { portfolioId, focus } = req.body;
-  const portfolio: Portfolio | null = await db.getPortfolioById(portfolioId || 'p_demo');
+  try {
+    const { portfolioId, focus } = req.body || {};
+    const activeFocus: 'general' | 'diversification' | 'risk' | 'dividends' =
+      focus === 'diversification' || focus === 'risk' || focus === 'dividends' ? focus : 'general';
 
-  if (!portfolio || portfolio.holdings.length === 0) {
-    res.json({
-      summary: 'Your portfolio is currently empty. Add stocks or ETFs to generate intelligence insights.',
-      keyPoints: ['No holdings detected.'],
-      diversificationScore: 0,
-      riskLevel: 'Low',
-      topConcentration: { ticker: 'N/A', percentage: 0 },
-      generatedAt: new Date().toLocaleTimeString()
+    const portfolio: Portfolio | null = await db.getPortfolioById(portfolioId || 'p_demo');
+
+    if (!portfolio || portfolio.holdings.length === 0) {
+      const emptyByFocus: Record<typeof activeFocus, { summary: string; keyPoints: string[] }> = {
+        general: {
+          summary: 'Your portfolio currently has no active holdings. Add stocks or ETFs—or load the 4-asset starter portfolio—to generate a live valuation and performance summary.',
+          keyPoints: [
+            'Total valuation, cost basis, and daily P&L update automatically once positions are added.',
+            'Adding at least 2 holdings unlocks correlation, diversification, and MPT optimization analytics.',
+            'Use Add Position or Load Starter Portfolio to activate all analytics tabs.'
+          ]
+        },
+        diversification: {
+          summary: 'Diversification scoring evaluates single-stock concentration, sector balance, and cross-asset weight distribution once you hold positions.',
+          keyPoints: [
+            'Combines position weights and sector spread into an intuitive 0–100 diversification score.',
+            'Flags single-name weights above 30% or sector concentration above 50%.',
+            'Add 2 or more holdings across different sectors to inspect true correlation benefits.'
+          ]
+        },
+        risk: {
+          summary: 'Risk Analysis highlights portfolio concentration, sector beta exposure, and drawdown drivers as soon as holdings are present.',
+          keyPoints: [
+            'Evaluates whether growth/tech exposure or oversized single holdings elevate volatility.',
+            'Pairs with the Risk Analytics tab for Sharpe, Sortino, VaR, CVaR, and drawdown curves.',
+            'Add holdings or load the starter portfolio to compute your live portfolio risk rating.'
+          ]
+        },
+        dividends: {
+          summary: 'Income & Yield estimates your weighted trailing dividend yield and projected annual cash income across all equity and ETF positions.',
+          keyPoints: [
+            'Aggregates trailing 12-month yields across dividend-paying stocks and index ETFs.',
+            'Separates income generators from non-dividend growth holdings.',
+            'Record dividend payouts in the Cash Flow Ledger to include income in XIRR returns.'
+          ]
+        }
+      };
+
+      res.json({
+        summary: emptyByFocus[activeFocus].summary,
+        keyPoints: emptyByFocus[activeFocus].keyPoints,
+        diversificationScore: 0,
+        riskLevel: 'Low',
+        topConcentration: { ticker: 'N/A', percentage: 0 },
+        generatedAt: new Date().toLocaleTimeString()
+      });
+      return;
+    }
+
+    // Pre-compute mathematical analytics for deterministic insights
+    const holdingsSummary = portfolio.holdings.map((h) => {
+      const stockMeta = db.searchStocks ? undefined : undefined;
+      void stockMeta;
+      return {
+        ticker: h.ticker,
+        name: h.companyName,
+        percentage: h.allocationPercent,
+        sector: h.sector,
+        value: h.totalValue,
+        gainLossPercent: h.totalGainLossPercent
+      };
     });
-    return;
-  }
 
-  // Pre-compute mathematical analytics for deterministic insights
-  const holdingsSummary = portfolio.holdings.map((h) => ({
-    ticker: h.ticker,
-    name: h.companyName,
-    percentage: h.allocationPercent,
-    sector: h.sector,
-    value: h.totalValue,
-    gainLossPercent: h.totalGainLossPercent
-  }));
+    // Sector breakdown
+    const sectorMap: Record<string, number> = {};
+    portfolio.holdings.forEach((h) => {
+      sectorMap[h.sector] = (sectorMap[h.sector] || 0) + h.allocationPercent;
+    });
 
-  // Sector breakdown
-  const sectorMap: Record<string, number> = {};
-  portfolio.holdings.forEach((h) => {
-    sectorMap[h.sector] = (sectorMap[h.sector] || 0) + h.allocationPercent;
-  });
+    const sortedSectors: [string, number][] = Object.entries(sectorMap).sort((a, b) => b[1] - a[1]);
+    const topSector: [string, number] = sortedSectors[0] ? sortedSectors[0] : ['Diverse', 0];
+    const sortedHoldings = [...portfolio.holdings].sort((a, b) => b.allocationPercent - a.allocationPercent);
+    const topHolding = sortedHoldings[0];
 
-  const sortedSectors: [string, number][] = Object.entries(sectorMap).sort((a, b) => b[1] - a[1]);
-  const topSector: [string, number] = sortedSectors[0] ? sortedSectors[0] : ['Diverse', 0];
-  const topHolding = [...portfolio.holdings].sort((a, b) => b.allocationPercent - a.allocationPercent)[0];
+    const hhi = portfolio.holdings.reduce((acc, h) => acc + Math.pow(h.allocationPercent, 2), 0);
+    const effectiveHoldings = hhi > 0 ? 10000 / hhi : portfolio.holdings.length;
 
-  const techWeight = sectorMap['Technology'] || 0;
-  const diversificationScore = Math.max(20, Math.min(95, Math.round(100 - (topHolding.allocationPercent * 1.1) + (Object.keys(sectorMap).length * 8))));
-  const riskLevel = techWeight > 50 || topHolding.allocationPercent > 35 ? 'High' : techWeight > 30 ? 'Moderate' : 'Low';
+    const techWeight = sectorMap['Technology'] || 0;
+    const diversificationScore = Math.max(
+      20,
+      Math.min(95, Math.round(100 - topHolding.allocationPercent * 1.1 + Object.keys(sectorMap).length * 8))
+    );
+    const riskLevel = techWeight > 50 || topHolding.allocationPercent > 35 ? 'High' : techWeight > 30 ? 'Moderate' : 'Low';
 
-  // If Gemini API Key exists, generate plain English AI summary
-  const geminiClient = getGeminiClient();
-  if (geminiClient) {
-    try {
-      const promptText = `
+    // Compute dividend metrics across holdings using live/cached MARKET_STOCKS yields
+    const { MARKET_STOCKS } = await import('./server/db.js');
+    let weightedDividendYieldPct = 0;
+    let estimatedAnnualIncome = 0;
+    const dividendHoldings = portfolio.holdings.map((h) => {
+      const yld = MARKET_STOCKS[h.ticker]?.dividendYield ?? 0;
+      const annualIncome = (h.totalValue * yld) / 100;
+      estimatedAnnualIncome += annualIncome;
+      if (portfolio.totalValue > 0) {
+        weightedDividendYieldPct += (h.totalValue / portfolio.totalValue) * yld;
+      }
+      return { ticker: h.ticker, yieldPct: yld, annualIncome, weight: h.allocationPercent };
+    }).sort((a, b) => b.annualIncome - a.annualIncome);
+
+    // If Gemini API Key exists, generate plain English AI summary with strict 6s timeout
+    const geminiClient = getGeminiClient();
+    if (geminiClient) {
+      try {
+        const focusInstructions: Record<typeof activeFocus, string> = {
+          general: 'Provide a clear overall portfolio health, value, return, and holdings balance summary.',
+          diversification: `Focus specifically on diversification, sector weights (${JSON.stringify(sectorMap)}), HHI concentration (${Math.round(hhi)}), and whether holdings overlap.`,
+          risk: `Focus specifically on risk exposure, single-stock concentration (${topHolding.ticker} at ${topHolding.allocationPercent}%), sector risk (${topSector[0]} at ${topSector[1].toFixed(1)}%), and volatility drivers.`,
+          dividends: `Focus specifically on dividend income and yield: weighted portfolio dividend yield is ${weightedDividendYieldPct.toFixed(2)}% (~$${estimatedAnnualIncome.toFixed(2)}/year), led by ${dividendHoldings[0]?.ticker || 'top holdings'} (${dividendHoldings[0]?.yieldPct.toFixed(2) ?? '0.00'}% yield).`,
+        };
+
+        const promptText = `
 You are a senior financial intelligence assistant.
 Analyze the following portfolio and summarize it in simple, direct English without financial jargon.
 
@@ -421,77 +492,116 @@ Portfolio Stats:
 - Top Sector: ${topSector[0]} (${topSector[1].toFixed(1)}% weight)
 - Top Holding: ${topHolding.companyName} (${topHolding.ticker}) makes up ${topHolding.allocationPercent}% of the portfolio.
 - Sector Breakdown: ${JSON.stringify(sectorMap)}
+- Estimated Dividend Yield: ${weightedDividendYieldPct.toFixed(2)}% ($${estimatedAnnualIncome.toFixed(2)}/yr)
 - Holdings List: ${JSON.stringify(holdingsSummary)}
 
-Focus: ${focus || 'general summary'}
+Requested Focus (${activeFocus}): ${focusInstructions[activeFocus]}
 
 Requirements:
-- Explain everything in simple English suitable for a everyday investor.
-- Provide a clear 2-3 sentence overview paragraph.
-- Provide 3 bullet key points (e.g., "Your portfolio is heavily invested in technology at ${topSector[1].toFixed(1)}%", "${topHolding.companyName} makes up ${topHolding.allocationPercent}% of your portfolio", "Your dividend yield is balanced with growth exposure").
-- Be objective, encouraging, and clear.
-- Return output strictly in standard JSON format:
+- Explain everything in simple English suitable for an everyday investor.
+- Provide a clear 2-3 sentence overview paragraph tailored strictly to the requested focus.
+- Provide 3 concise bullet key points tailored to the requested focus.
+- Return output strictly in valid JSON format:
 {
   "summary": "Plain English summary narrative...",
   "keyPoints": ["Bullet 1", "Bullet 2", "Bullet 3"]
 }
 `;
 
-      const response = await geminiClient.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: promptText,
-        config: {
-          responseMimeType: 'application/json'
+        const response = await Promise.race([
+          geminiClient.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: promptText,
+            config: {
+              responseMimeType: 'application/json'
+            }
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Gemini AI summary timeout')), 6000)
+          )
+        ]);
+
+        const rawText = (response.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+        const parsed = JSON.parse(rawText);
+
+        if (parsed && typeof parsed.summary === 'string' && parsed.summary.trim()) {
+          res.json({
+            summary: parsed.summary,
+            keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.map(String) : [],
+            diversificationScore,
+            riskLevel,
+            topConcentration: { ticker: topHolding.ticker, percentage: topHolding.allocationPercent },
+            generatedAt: new Date().toLocaleTimeString()
+          });
+          return;
         }
-      });
-
-      const text = response.text || '';
-      const parsed = JSON.parse(text);
-
-      res.json({
-        summary: parsed.summary,
-        keyPoints: parsed.keyPoints || [],
-        diversificationScore,
-        riskLevel,
-        topConcentration: { ticker: topHolding.ticker, percentage: topHolding.allocationPercent },
-        generatedAt: new Date().toLocaleTimeString()
-      });
-      return;
-    } catch (error) {
-      console.error('Gemini AI call error, falling back to smart analytical engine:', error);
+      } catch (error) {
+        console.warn('Gemini AI summary fallback triggered:', error instanceof Error ? error.message : error);
+      }
     }
+
+    // Focus-specific deterministic analytical engine fallback
+    let overviewText = '';
+    let keyPoints: string[] = [];
+
+    if (activeFocus === 'diversification') {
+      overviewText = `Your portfolio spans ${sortedSectors.length} sector${sortedSectors.length === 1 ? '' : 's'} across ${portfolio.holdingsCount} position${portfolio.holdingsCount === 1 ? '' : 's'}, giving an effective diversification breadth of ${effectiveHoldings.toFixed(1)} equally weighted holdings (HHI ${Math.round(hhi).toLocaleString()}). `;
+      overviewText += topSector[1] > 45
+        ? `${topSector[0]} currently accounts for ${topSector[1].toFixed(1)}% of total capital, so adding uncorrelated sectors such as Healthcare, Financials, or Broad ETFs would improve balance.`
+        : `No single sector dominates excessively, with ${topSector[0]} leading at ${topSector[1].toFixed(1)}%.`;
+      keyPoints = [
+        `Top sector weight: ${topSector[0]} represents ${topSector[1].toFixed(1)}% across ${sortedSectors.length} active sectors.`,
+        `Largest single position is ${topHolding.ticker} at ${topHolding.allocationPercent}% (Diversification Score: ${diversificationScore}/100).`,
+        `Portfolio concentration HHI stands at ${Math.round(hhi).toLocaleString()} / 10,000 (~${effectiveHoldings.toFixed(1)} effective holdings).`
+      ];
+    } else if (activeFocus === 'risk') {
+      overviewText = `Your current portfolio risk profile is assessed as ${riskLevel}, driven primarily by ${topHolding.ticker} (${topHolding.allocationPercent}% weight) and ${topSector[0]} exposure (${topSector[1].toFixed(1)}%). `;
+      overviewText += techWeight > 45
+        ? `Because technology equities tend to exhibit higher market beta and larger drawdowns during rate hikes, pairing growth names with lower-beta holdings can smooth swings.`
+        : `Position sizing across holdings helps moderate single-stock volatility exposure relative to concentrated single-sector portfolios.`;
+      keyPoints = [
+        `Risk Level: ${riskLevel} — Technology accounts for ${techWeight.toFixed(1)}% of portfolio value.`,
+        `Single-stock concentration: ${topHolding.companyName} (${topHolding.ticker}) holds ${topHolding.allocationPercent}% of total capital.`,
+        `Today's portfolio swing is ${portfolio.dailyGainLoss >= 0 ? '+' : ''}$${Math.abs(portfolio.dailyGainLoss).toFixed(2)} (${portfolio.dailyGainLossPercent >= 0 ? '+' : ''}${portfolio.dailyGainLossPercent}%).`
+      ];
+    } else if (activeFocus === 'dividends') {
+      const topPayer = dividendHoldings[0];
+      const payersCount = dividendHoldings.filter((d) => d.yieldPct > 0.05).length;
+      overviewText = `Your portfolio generates an estimated weighted trailing dividend yield of ${weightedDividendYieldPct.toFixed(2)}%, producing roughly $${estimatedAnnualIncome.toFixed(2)} in projected annual dividend income on $${portfolio.totalValue.toLocaleString()}. `;
+      overviewText += topPayer && topPayer.annualIncome > 0
+        ? `${topPayer.ticker} is your largest income contributor at ~$${topPayer.annualIncome.toFixed(2)}/year (${topPayer.yieldPct.toFixed(2)}% yield).`
+        : `Most of your capital is currently oriented toward capital appreciation rather than high dividend payouts.`;
+      keyPoints = [
+        `Weighted trailing dividend yield: ${weightedDividendYieldPct.toFixed(2)}% (~$${estimatedAnnualIncome.toFixed(2)} estimated annual income).`,
+        `${payersCount} of ${portfolio.holdingsCount} holdings pay meaningful trailing dividends, led by ${topPayer ? `${topPayer.ticker} (${topPayer.yieldPct.toFixed(2)}%)` : 'N/A'}.`,
+        `Growth-oriented positions with lower yields prioritize share price appreciation over quarterly cash distributions.`
+      ];
+    } else {
+      overviewText = topHolding.allocationPercent > 30
+        ? `Your portfolio is worth $${portfolio.totalValue.toLocaleString()} (${portfolio.totalGainLossPercent >= 0 ? '+' : ''}${portfolio.totalGainLossPercent}% total return), with ${topHolding.companyName} (${topHolding.ticker}) as your largest position at ${topHolding.allocationPercent}%. `
+        : `Your portfolio is worth $${portfolio.totalValue.toLocaleString()} (${portfolio.totalGainLossPercent >= 0 ? '+' : ''}${portfolio.totalGainLossPercent}% total return), balanced across ${portfolio.holdingsCount} positions led by ${topHolding.companyName} (${topHolding.allocationPercent}%). `;
+      overviewText += topSector[1] > 40
+        ? `${topSector[0]} represents ${topSector[1].toFixed(1)}% of total allocation, giving strong growth exposure alongside ${sortedSectors.length} total sectors.`
+        : `Your holdings span ${sortedSectors.length} sectors led by ${topSector[0]} (${topSector[1].toFixed(1)}%).`;
+      keyPoints = [
+        `Total portfolio return: ${portfolio.totalGainLoss >= 0 ? '+' : '-'}$${Math.abs(portfolio.totalGainLoss).toLocaleString()} (${portfolio.totalGainLossPercent >= 0 ? '+' : ''}${portfolio.totalGainLossPercent}%).`,
+        `${topHolding.companyName} (${topHolding.ticker}) is your top position at ${topHolding.allocationPercent}% weight.`,
+        `${topSector[0]} leads sector allocation at ${topSector[1].toFixed(1)}% across ${portfolio.holdingsCount} holdings.`
+      ];
+    }
+
+    res.json({
+      summary: overviewText,
+      keyPoints,
+      diversificationScore,
+      riskLevel,
+      topConcentration: { ticker: topHolding.ticker, percentage: topHolding.allocationPercent },
+      generatedAt: new Date().toLocaleTimeString()
+    });
+  } catch (err) {
+    console.error('Error in /api/ai/summary:', err);
+    res.status(500).json({ error: 'Unable to generate AI portfolio summary right now.' });
   }
-
-  // Smart fallback narrative engine in plain English if Gemini key is not set
-  let overviewText = '';
-  if (topHolding.allocationPercent > 30) {
-    overviewText = `${topHolding.companyName} (${topHolding.ticker}) makes up ${topHolding.allocationPercent}% of your total portfolio, creating high concentration. `;
-  } else {
-    overviewText = `Your portfolio is well balanced with your largest holding being ${topHolding.companyName} at ${topHolding.allocationPercent}%. `;
-  }
-
-  if (topSector[1] > 40) {
-    overviewText += `Your investments are heavily concentrated in ${topSector[0]} (${topSector[1].toFixed(1)}% weight). Consider expanding into other non-correlated sectors for greater stability.`;
-  } else {
-    overviewText += `Your investments are diversified across ${sortedSectors.length} different sectors, led by ${topSector[0]}.`;
-  }
-
-  const keyPoints = [
-    `Your portfolio is heavily invested in ${topSector[0].toLowerCase()} (${topSector[1].toFixed(1)}% total allocation).`,
-    `${topHolding.companyName} (${topHolding.ticker}) makes up ${topHolding.allocationPercent}% of your portfolio.`,
-    portfolio.totalGainLossPercent >= 0
-      ? `Your portfolio has gained +${portfolio.totalGainLossPercent}% overall since purchase.`
-      : `Your portfolio is down ${portfolio.totalGainLossPercent}% relative to initial purchase costs.`
-  ];
-
-  res.json({
-    summary: overviewText,
-    keyPoints,
-    diversificationScore,
-    riskLevel,
-    topConcentration: { ticker: topHolding.ticker, percentage: topHolding.allocationPercent },
-    generatedAt: new Date().toLocaleTimeString()
-  });
 });
 
 // Mount Quantitative Analytics & Research Router

@@ -114,6 +114,15 @@ export const OptimizationPanel: React.FC<{ portfolio: Portfolio } & QuantEmptyAc
         <QuantLoadingState message="Solving quadratic Efficient Frontier & Risk Parity convex objectives..." />
       ) : error ? (
         <QuantErrorState error={error} onRetry={load} />
+      ) : data && data.tickers.length < 2 ? (
+        <QuantEmptyState
+          title="Insufficient Overlapping Market History for Optimization"
+          description="At least 2 holdings with overlapping daily trading history are required to solve the covariance matrix and Efficient Frontier."
+          onAddHolding={onAddHolding}
+          onLoadStarterPortfolio={onLoadStarterPortfolio}
+          loadingStarter={loadingStarter}
+          onBackToOverview={onBackToOverview}
+        />
       ) : data ? (
         <>
           <DataMetaBanner meta={data.meta} />

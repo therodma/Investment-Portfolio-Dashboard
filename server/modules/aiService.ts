@@ -118,17 +118,17 @@ ${JSON.stringify(performance.assets.map((a) => ({
 
 Output strictly valid JSON matching this schema:
 {
-  "executiveSummary": "3-4 sentence institutional overview citing total value, cumulative return, Sharpe ratio, HHI concentration, and benchmark comparison.",
+  "executiveSummary": "3-4 sentence institutional overview citing total value, cumulative return, Sharpe ratio, HHI concentration, and market index relative context.",
   "performanceAnalysis": "Detailed interpretation of cumulative return, CAGR, dividend yield, asset attribution, and concentration (HHI / effective holdings).",
   "riskAssessment": "Detailed interpretation of annualized volatility, Sharpe/Sortino ratios, max drawdown, beta, Jensen's alpha, VaR/CVaR tail risk, and stress test sensitivity.",
   "diversificationAndCorrelation": "Interpretation of diversification benefit, pairwise correlations, highly correlated pairs, and component risk contributions.",
-  "optimizationAndSimulationCommentary": "Objective commentary comparing current portfolio against Min-Variance/Max-Sharpe/Risk-Parity efficient frontier weights and 10-year Monte Carlo outcome range, noting parameter estimation uncertainty.",
+  "optimizationAndSimulationCommentary": "Objective commentary comparing current portfolio against Min-Variance/Max-Sharpe/Risk-Parity efficient frontier weights, noting parameter estimation uncertainty.",
   "actionableConsiderations": [
     "3 to 5 objective, educational risk-management observations grounded in the numbers above (no buy/sell commands)."
   ]
 }
 `;
-      const modelsToTry = ['gemini-4-hydrogen', 'gemini-2.5-flash'];
+      const modelsToTry = ['gemini-2.5-flash'];
       for (const modelName of modelsToTry) {
         try {
           const response = await Promise.race([
@@ -140,11 +140,11 @@ Output strictly valid JSON matching this schema:
               },
             }),
             new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Gemini timeout (${modelName})`)), 12000)
+              setTimeout(() => reject(new Error(`Gemini timeout (${modelName})`)), 8000)
             ),
           ]);
 
-          const raw = response.text || '';
+          const raw = (response.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
           const parsed = JSON.parse(raw);
 
           return {
@@ -213,12 +213,14 @@ Output strictly valid JSON matching this schema:
     );
   }
 
+  void monteCarlo;
+
   return {
-    executiveSummary: `Over the ${period} analysis window, ${portfolio.name} ($${performance.summary.totalValue.toLocaleString()}) recorded a cumulative return of ${cumStr} versus ${benchmarkTicker}, yielding an excess return of ${excessStr}. Risk-adjusted efficiency stands at a Sharpe ratio of ${sharpeStr} with annualized volatility of ${risk.metrics.annualizedVolatilityPct?.toFixed(2) ?? 'N/A'}% and a portfolio HHI of ${performance.summary.hhi.toFixed(0)}.`,
+    executiveSummary: `Over the ${period} analysis window, ${portfolio.name} ($${performance.summary.totalValue.toLocaleString()}) recorded a cumulative return of ${cumStr} (${excessStr} relative to ${benchmarkTicker}). Risk-adjusted efficiency stands at a Sharpe ratio of ${sharpeStr} with annualized volatility of ${risk.metrics.annualizedVolatilityPct?.toFixed(2) ?? 'N/A'}% and a portfolio HHI of ${performance.summary.hhi.toFixed(0)}.`,
     performanceAnalysis: `Unrealized P&L stands at $${performance.summary.unrealizedGainLoss.toLocaleString()} (${performance.summary.unrealizedGainLossPct >= 0 ? '+' : ''}${performance.summary.unrealizedGainLossPct.toFixed(2)}%), while trailing estimated dividend yield is ${performance.summary.portfolioDividendYieldPct.toFixed(2)}% ($${performance.summary.estimatedAnnualDividendIncome.toLocaleString()}/yr). ${topAsset ? `The largest position is ${topAsset.ticker} (${topAsset.weightPct.toFixed(1)}% weight), contributing ${topAsset.contributionToReturnPct ?? 0}% to period return.` : ''}`,
     riskAssessment: `Annualized volatility is ${risk.metrics.annualizedVolatilityPct?.toFixed(2) ?? 'N/A'}% with a historical max drawdown of ${risk.metrics.maxDrawdownPct?.toFixed(2) ?? 'N/A'}% (${risk.metrics.maxDrawdownPeakDate ?? 'N/A'} to ${risk.metrics.maxDrawdownTroughDate ?? 'N/A'}). Empirical Beta to ${benchmarkTicker} is ${risk.metrics.beta?.toFixed(2) ?? 'N/A'} with annualized Jensen's Alpha of ${risk.metrics.jensensAlphaPct?.toFixed(2) ?? 'N/A'}%. Under the '${stressScenario.scenarioName}' stress test, portfolio value shifts by ${stressScenario.percentImpact.toFixed(2)}% ($${stressScenario.dollarImpact.toLocaleString()}).`,
     diversificationAndCorrelation: `Cross-asset diversification lowers portfolio volatility by ${diversification.summary.diversificationBenefitPct.toFixed(1)}% compared to the weighted sum of standalone volatilities (Diversification Ratio: ${diversification.summary.diversificationRatio.toFixed(2)}x). Average pairwise return correlation is ${diversification.summary.averagePairwiseCorrelation?.toFixed(2) ?? 'N/A'}.${topRisk ? ` ${topRisk.ticker} accounts for ${topRisk.riskContributionPct.toFixed(1)}% of total portfolio variance risk.` : ''}`,
-    optimizationAndSimulationCommentary: `At current weights, modeled historical annualized return is ${optimization.current.expectedReturnPct.toFixed(2)}% at ${optimization.current.volatilityPct.toFixed(2)}% volatility (Sharpe ${optimization.current.sharpeRatio.toFixed(2)}). Across 1,000 correlated Monte Carlo GBM paths over 10 years, median terminal value reaches $${Math.round(monteCarlo.summary.medianTerminalValue).toLocaleString()} (5th–95th percentile range: $${Math.round(monteCarlo.summary.p5).toLocaleString()} to $${Math.round(monteCarlo.summary.p95).toLocaleString()}), with an estimated ${monteCarlo.summary.lossProbabilityPct.toFixed(1)}% probability of ending below contributed capital.`,
+    optimizationAndSimulationCommentary: `At current weights, modeled historical annualized return is ${optimization.current.expectedReturnPct.toFixed(2)}% at ${optimization.current.volatilityPct.toFixed(2)}% volatility (Sharpe ${optimization.current.sharpeRatio.toFixed(2)}). The constrained Max-Sharpe frontier solution indicates ${optimization.maxSharpe.expectedReturnPct.toFixed(2)}% annualized return at ${optimization.maxSharpe.volatilityPct.toFixed(2)}% volatility (Sharpe ${optimization.maxSharpe.sharpeRatio.toFixed(2)}), while Min-Variance targets ${optimization.minVariance.volatilityPct.toFixed(2)}% volatility, noting sample estimation sensitivity.`,
     actionableConsiderations: considerations,
     disclaimer,
     modelUsed: 'deterministic-quant-synthesizer',

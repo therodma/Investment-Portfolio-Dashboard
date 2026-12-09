@@ -6,12 +6,18 @@ import { Search, Plus, X } from 'lucide-react';
 import { fmtCompactMoney, QuantErrorState, QuantLoadingState } from './QuantShared';
 
 export const EquityResearchPanel: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
-  const initialTickers = portfolio.holdings.slice(0, 3).map((h) => h.ticker);
-  const [tickers, setTickers] = useState<string[]>(initialTickers.length > 0 ? initialTickers : ['AAPL', 'MSFT']);
+  const holdingsTickersKey = portfolio.holdings.slice(0, 3).map((h) => h.ticker).join(',');
+  const initialTickers = holdingsTickersKey ? holdingsTickersKey.split(',') : ['AAPL', 'MSFT'];
+  const [tickers, setTickers] = useState<string[]>(initialTickers);
   const [tickerInput, setTickerInput] = useState('');
   const [data, setData] = useState<{ fundamentals: FundamentalMetrics[]; suggestedPeers: string[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = holdingsTickersKey ? holdingsTickersKey.split(',') : ['AAPL', 'MSFT'];
+    setTickers(next);
+  }, [portfolio.id, holdingsTickersKey]);
 
   const load = async (list: string[] = tickers) => {
     if (list.length === 0) return;

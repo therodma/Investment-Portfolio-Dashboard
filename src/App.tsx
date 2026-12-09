@@ -15,11 +15,9 @@ import { AuthModal } from './components/AuthModal';
 import { TransactionLedgerPanel } from './components/quant/TransactionLedgerPanel';
 import { PerformancePanel } from './components/quant/PerformancePanel';
 import { RiskAnalyticsPanel } from './components/quant/RiskAnalyticsPanel';
-import { BenchmarkPanel } from './components/quant/BenchmarkPanel';
 import { DiversificationPanel } from './components/quant/DiversificationPanel';
 import { OptimizationPanel } from './components/quant/OptimizationPanel';
 import { BacktestPanel } from './components/quant/BacktestPanel';
-import { MonteCarloPanel } from './components/quant/MonteCarloPanel';
 import { ScenarioPanel } from './components/quant/ScenarioPanel';
 import { EquityResearchPanel } from './components/quant/EquityResearchPanel';
 import { AIIntelligencePanel } from './components/quant/AIIntelligencePanel';
@@ -30,11 +28,11 @@ import {
   BarChart3,
   BookOpen,
   Compass,
-  Dice5,
   Flame,
-  GitCompare,
   History,
+  Layers,
   LayoutDashboard,
+  Plus,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -45,11 +43,9 @@ type WorkspaceSection =
   | 'overview'
   | 'performance'
   | 'risk'
-  | 'benchmark'
   | 'diversification'
   | 'optimization'
   | 'backtesting'
-  | 'monte_carlo'
   | 'scenario'
   | 'research'
   | 'ai_intelligence';
@@ -58,11 +54,9 @@ const WORKSPACE_TABS: { id: WorkspaceSection; label: string; icon: React.Compone
   { id: 'overview', label: 'Portfolio Overview', icon: LayoutDashboard },
   { id: 'performance', label: 'Performance Analytics', icon: TrendingUp },
   { id: 'risk', label: 'Risk Analytics', icon: ShieldAlert },
-  { id: 'benchmark', label: 'Benchmark Comparison', icon: GitCompare },
   { id: 'diversification', label: 'Diversification', icon: Activity },
   { id: 'optimization', label: 'Portfolio Optimization', icon: Compass },
   { id: 'backtesting', label: 'Strategy Backtesting', icon: History },
-  { id: 'monte_carlo', label: 'Monte Carlo', icon: Dice5 },
   { id: 'scenario', label: 'Scenario Analysis', icon: Flame },
   { id: 'research', label: 'Equity Research', icon: BookOpen },
   { id: 'ai_intelligence', label: 'AI Intelligence', icon: Sparkles },
@@ -76,7 +70,7 @@ const TAB_FEATURE_SUMMARIES: Record<WorkspaceSection, TabFeatureSummaryItem> = {
       'Track Total Portfolio Value, Gain/Loss, Daily Change, and top/bottom performers',
       'Add, edit, or delete stock and ETF holdings and open detailed stock quote cards',
       'Inspect interactive Allocation, Sector Breakdown, and Value-Over-Time charts',
-      'Record Deposits, Withdrawals, Buys, Sells, Dividends, and Stock Splits in the Ledger, plus read an AI portfolio summary',
+      'Record Deposits, Withdrawals, Buys, Sells, Dividends, and Stock Splits in the Ledger, plus read focus-specific AI summaries',
     ],
   },
   performance: {
@@ -97,16 +91,6 @@ const TAB_FEATURE_SUMMARIES: Record<WorkspaceSection, TabFeatureSummaryItem> = {
       'Evaluate Sharpe, Sortino, Treynor, Annualized Volatility, Downside Deviation, Beta, Alpha, Tracking Error, and Information Ratio',
       'Compare empirical Historical VaR & CVaR (Expected Shortfall) against Parametric Gaussian estimates',
       'Explore Historical Underwater Drawdown curves, Daily Return Distribution histograms, and metric explanation tooltips',
-    ],
-  },
-  benchmark: {
-    title: 'Benchmark Comparison',
-    subtitle: 'Trading-day aligned performance against market indices or custom tickers',
-    features: [
-      'Compare against S&P 500 (SPY), Nasdaq-100 (QQQ), Dow Jones (DIA), Russell 2000 (IWM), Total Market (VTI), or any custom ticker',
-      'Plot normalized cumulative growth curves (Base = 100) aligned strictly on common trading dates',
-      'Track Excess Active Return, Relative Volatility, Beta, Alpha, Information Ratio, and Up/Down Capture Ratios',
-      'Analyze 63-day Rolling Beta, Rolling Tracking Error, and Benchmark-Relative Drawdown spreads',
     ],
   },
   diversification: {
@@ -139,16 +123,6 @@ const TAB_FEATURE_SUMMARIES: Record<WorkspaceSection, TabFeatureSummaryItem> = {
       'Inspect Strategy Equity vs. Benchmark, Contributed Basis, Drawdown, Turnover, and survivorship bias disclosures',
     ],
   },
-  monte_carlo: {
-    title: 'Monte Carlo',
-    subtitle: 'Cholesky-correlated stochastic wealth forecasting',
-    features: [
-      'Run 1,000, 5,000, or 10,000 correlated simulation paths across 1–40 year horizons with reproducible seeds',
-      'Configure initial balance, monthly contributions, financial goal target, expected return/volatility overrides, and inflation adjustment',
-      'View 5th/25th/50th/75th/95th percentile wealth fan charts and 12 sample simulation trajectories',
-      'Evaluate Goal Probability (%), Loss Probability (%), and the terminal wealth probability distribution histogram',
-    ],
-  },
   scenario: {
     title: 'Scenario Analysis',
     subtitle: 'Macro shocks, custom sector/ticker stresses, and historical crises',
@@ -173,8 +147,8 @@ const TAB_FEATURE_SUMMARIES: Record<WorkspaceSection, TabFeatureSummaryItem> = {
     title: 'AI Intelligence',
     subtitle: 'Grounded executive research synthesis from verified Python analytics',
     features: [
-      'Select lookback period and benchmark, then run the full 7-stage quantitative pipeline with one click',
-      'Generate a structured executive brief covering Performance, Risk, Diversification, Optimization, and Monte Carlo projections',
+      'Select lookback period and reference index, then run the full quantitative analytics pipeline with one click',
+      'Generate a structured executive brief covering Performance, Risk, Diversification, Portfolio Optimization, and Stress Testing',
       'Review objective, educational risk-management observations grounded strictly in calculated metrics',
       'Cross-check every cited figure against the Verified Deterministic Snapshot table',
     ],
@@ -407,11 +381,46 @@ function MainDashboard() {
 
             {activeSection === 'overview' && (
               <>
+                {portfolio.holdings.length === 0 && (
+                  <div className="mb-6 bg-blue-950/25 border border-blue-500/25 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <h2 className="text-sm font-bold text-white">Your portfolio currently has 0 holdings</h2>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Add stock/ETF positions or load a 4-asset starter portfolio to activate Performance Analytics, Risk Analytics, Diversification, Optimization, Backtesting, Scenario Analysis, and AI Intelligence.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleOpenAddHolding}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Position</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loadingStarter}
+                        onClick={handleLoadStarterPortfolio}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white/5 hover:bg-white/10 border border-white/15 text-slate-100 text-xs font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Layers className="w-3.5 h-3.5 text-blue-400" />
+                        <span>{loadingStarter ? 'Loading Starter Holdings...' : 'Load Starter Portfolio (AAPL, MSFT, NVDA, SPY)'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Feature 3: Metric Summary Cards */}
                 <MetricCards portfolio={portfolio} />
 
                 {/* Feature 5: AI Portfolio Summary */}
-                <AISummaryCard portfolio={portfolio} />
+                <AISummaryCard
+                  portfolio={portfolio}
+                  onAddHolding={handleOpenAddHolding}
+                  onLoadStarterPortfolio={handleLoadStarterPortfolio}
+                  loadingStarter={loadingStarter}
+                />
 
                 {/* Feature 3: Visual Charts (Allocation, Sector, Value Over Time) */}
                 <PortfolioCharts portfolio={portfolio} />
@@ -451,15 +460,6 @@ function MainDashboard() {
                 onBackToOverview={() => setActiveSection('overview')}
               />
             )}
-            {activeSection === 'benchmark' && (
-              <BenchmarkPanel
-                portfolio={portfolio}
-                onAddHolding={handleOpenAddHolding}
-                onLoadStarterPortfolio={handleLoadStarterPortfolio}
-                loadingStarter={loadingStarter}
-                onBackToOverview={() => setActiveSection('overview')}
-              />
-            )}
             {activeSection === 'diversification' && (
               <DiversificationPanel
                 portfolio={portfolio}
@@ -487,14 +487,6 @@ function MainDashboard() {
                 onBackToOverview={() => setActiveSection('overview')}
               />
             )}
-            {activeSection === 'monte_carlo' && (
-              <MonteCarloPanel
-                portfolio={portfolio}
-                onAddHolding={handleOpenAddHolding}
-                onLoadStarterPortfolio={handleLoadStarterPortfolio}
-                loadingStarter={loadingStarter}
-              />
-            )}
             {activeSection === 'scenario' && (
               <ScenarioPanel
                 portfolio={portfolio}
@@ -519,7 +511,7 @@ function MainDashboard() {
           <div className="max-w-xl mx-auto my-14 bg-[#0f0f12] border border-white/10 rounded-2xl p-8 text-center space-y-4">
             <h2 className="text-xl font-bold text-white">Institutional Portfolio & Quantitative Analytics</h2>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Sign in to access your saved holdings or explore all 11 analytics tabs—including risk modeling, MPT optimization, historical backtesting, Monte Carlo simulation, and SEC EDGAR equity research—with the sample Demo Investor portfolio.
+              Sign in to access your saved holdings or explore all 9 analytics tabs—including performance attribution, risk modeling, diversification, MPT optimization, historical backtesting, scenario stress testing, and SEC EDGAR equity research—with the sample Demo Investor portfolio.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button

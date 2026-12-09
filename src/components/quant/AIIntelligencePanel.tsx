@@ -42,7 +42,7 @@ export const AIIntelligencePanel: React.FC<{ portfolio: Portfolio } & QuantEmpty
     return (
       <QuantEmptyState
         title="No Holdings for Quantitative AI Synthesis"
-        description="Add portfolio positions to synthesize deterministic return, risk, correlation, optimization, Monte Carlo, and stress test outputs."
+        description="Add portfolio positions to synthesize deterministic return, risk, correlation, optimization, and stress test outputs."
         onAddHolding={onAddHolding}
         onLoadStarterPortfolio={onLoadStarterPortfolio}
         loadingStarter={loadingStarter}
@@ -88,7 +88,7 @@ export const AIIntelligencePanel: React.FC<{ portfolio: Portfolio } & QuantEmpty
       ) : !report ? (
         <div className="bg-[#0f0f12] border border-white/10 rounded-xl p-10 text-center space-y-3">
           <p className="text-sm text-slate-300">
-            Click <strong>Generate Quant Brief</strong> to execute performance, risk, benchmark, correlation, MPT optimization, Monte Carlo, and stress test models and synthesize a comprehensive research brief.
+            Click <strong>Generate Quant Brief</strong> to execute performance, risk, correlation, MPT optimization, and stress test models and synthesize a comprehensive research brief.
           </p>
           <button
             type="button"
@@ -125,7 +125,7 @@ export const AIIntelligencePanel: React.FC<{ portfolio: Portfolio } & QuantEmpty
             </div>
 
             <div className="bg-[#0f0f12] border border-white/10 rounded-xl p-5 space-y-2">
-              <h3 className="text-sm font-semibold text-white">Optimization & Monte Carlo Commentary</h3>
+              <h3 className="text-sm font-semibold text-white">Optimization & Portfolio Rebalancing Commentary</h3>
               <p className="text-xs text-slate-300 leading-relaxed">{report.optimizationAndSimulationCommentary}</p>
             </div>
 

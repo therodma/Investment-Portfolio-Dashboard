@@ -49,7 +49,7 @@ export const DiversificationPanel: React.FC<{ portfolio: Portfolio } & QuantEmpt
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
-    if (!portfolio || portfolio.holdings.length === 0) return;
+    if (!portfolio || portfolio.holdings.length < 2) return;
     setLoading(true);
     setError(null);
     try {
@@ -66,11 +66,11 @@ export const DiversificationPanel: React.FC<{ portfolio: Portfolio } & QuantEmpt
     load();
   }, [portfolio.id, portfolio.holdings.length, portfolio.updatedAt, period]);
 
-  if (portfolio.holdings.length === 0) {
+  if (portfolio.holdings.length < 2) {
     return (
       <QuantEmptyState
-        title="No Holdings for Correlation Analysis"
-        description="Add multiple holdings to inspect pairwise return correlations, covariance matrices, and Marginal/Component Risk Contributions."
+        title="Need At Least 2 Holdings for Correlation & Diversification Analysis"
+        description="Pairwise correlation matrices, covariance matrices, and Marginal/Component Risk Contributions require at least two securities. Add another position to unlock cross-asset diversification analytics."
         onAddHolding={onAddHolding}
         onLoadStarterPortfolio={onLoadStarterPortfolio}
         loadingStarter={loadingStarter}

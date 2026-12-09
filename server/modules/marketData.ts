@@ -318,6 +318,71 @@ export async function fetchHistoricalSeries(
     }
   }
 
+  // Fallback: Stooq daily historical CSV when Yahoo Finance is unreachable or rate-limited
+  try {
+    const stooqSym = ticker.startsWith('^') ? ticker.toLowerCase() : `${ticker.toLowerCase().replace('.', '-')}.us`;
+    const d1 = startDate.replace(/-/g, '');
+    const d2 = endDate.replace(/-/g, '');
+    const stooqUrl = `https://stooq.com/q/d/l/?s=${encodeURIComponent(stooqSym)}&d1=${d1}&d2=${d2}&i=d`;
+    const res = await fetchWithRetry(stooqUrl, 1);
+    if (res.ok) {
+      const csv = await res.text();
+      const lines = csv.trim().split('\n');
+      if (lines.length >= 3 && lines[0].toLowerCase().includes('date')) {
+        const bars: DailyPriceBar[] = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',');
+          const dStr = cols[0]?.trim();
+          const o = Number(cols[1]);
+          const h = Number(cols[2]);
+          const l = Number(cols[3]);
+          const c = Number(cols[4]);
+          const v = Number(cols[5] || 0);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(dStr) && Number.isFinite(c) && c > 0) {
+            bars.push({
+              date: dStr,
+              open: Number.isFinite(o) ? o : c,
+              high: Number.isFinite(h) ? h : c,
+              low: Number.isFinite(l) ? l : c,
+              close: c,
+              adjClose: c,
+              volume: Number.isFinite(v) ? v : 0,
+            });
+          }
+        }
+        bars.sort((a, b) => a.date.localeCompare(b.date));
+        if (bars.length >= 2) {
+          const latestBar = bars[bars.length - 1];
+          const prevBar = bars[bars.length - 2];
+          const stooqSeries: HistoricalSeries = {
+            ticker,
+            name: ticker,
+            currency: 'USD',
+            instrumentType: ['SPY', 'QQQ', 'DIA', 'IWM', 'VTI', 'VOO', 'IVV'].includes(ticker) ? 'ETF' : 'EQUITY',
+            regularMarketPrice: latestBar.close,
+            previousClose: prevBar.close,
+            fiftyTwoWeekHigh: Math.max(...bars.slice(-252).map((b) => b.high)),
+            fiftyTwoWeekLow: Math.min(...bars.slice(-252).map((b) => b.low)),
+            bars,
+            dividends: [],
+            splits: [],
+            trailingDividendYieldPct: 0,
+            fetchedAt: new Date().toISOString(),
+            source: 'Stooq Daily Historical Market Feed (Fallback)',
+            dataType: 'cached_historical',
+          };
+          HISTORY_CACHE.set(cacheKey, {
+            data: stooqSeries,
+            expiresAt: now + HISTORY_CACHE_TTL_MS,
+          });
+          return stooqSeries;
+        }
+      }
+    }
+  } catch {
+    // No fallback available
+  }
+
   return null;
 }
 
